@@ -1151,3 +1151,205 @@ details[open] > .choicelist {
     padding-inline: 11px;
   }
 }
+
+/* WebGL map and compact desktop navigation */
+.map-shell {
+  min-height: 420px;
+}
+.map-search {
+  position: absolute;
+  z-index: 8;
+  top: 12px;
+  left: 12px;
+  width: min(430px, calc(100% - 65px));
+  background: white;
+  border: 1px solid #bec9c0;
+  border-radius: 4px;
+  padding: 8px;
+  box-shadow: 0 2px 6px #172d2612;
+}
+.map-search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.map-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px;
+  min-height: 34px;
+  font-size: 13px;
+  border: 1px solid #c4cfc5;
+}
+.map-search .primary {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 7px;
+}
+.map-search > small {
+  display: block;
+  color: #607268;
+  font-size: 10px;
+  margin-top: 3px;
+}
+.map-search [role="alert"] {
+  padding: 6px;
+  font-size: 12px;
+}
+.address-results {
+  display: grid;
+  max-height: 210px;
+  overflow: auto;
+  border-top: 1px solid #d5dcd5;
+  margin-top: 6px;
+}
+.address-results button {
+  text-align: left;
+  font-size: 12px;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid #e1e6e1;
+  background: white;
+}
+.address-results button:hover {
+  background: #e8f0e2;
+}
+.maplibregl-map {
+  font: inherit;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 9px !important;
+  max-width: 100%;
+  background: #ffffffec !important;
+}
+.maplibregl-ctrl-bottom-right {
+  z-index: 4;
+}
+.map-tools,
+.map-layer {
+  z-index: 9;
+}
+.marker-wrap {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+}
+.address-pin {
+  display: block;
+  width: 17px;
+  height: 17px;
+  background: #a85429;
+  outline: 1px solid #9a532a;
+  border: 3px solid white;
+  border-radius: 50%;
+}
+.map-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #edf1e8;
+}
+.map-zoom {
+  padding-left: 6px;
+  color: #62776b;
+}
+.marketing-preview {
+  margin: 0 0 15px;
+}
+.marketing-preview h2 {
+  margin-bottom: 6px;
+}
+.marketing-preview p {
+  font-size: 13px;
+}
+.marketing-preview canvas {
+  display: block;
+  width: min(100%, 960px);
+  height: auto;
+  margin: 15px auto 0;
+  border: 1px solid #d5dcd5;
+}
+.sidebar-toggle {
+  align-self: flex-end;
+  margin-bottom: 12px;
+  color: #e3eadc;
+  border: 1px solid #4f7460;
+}
+.sidebar-toggle:hover {
+  background: #315c4d;
+}
+@media (min-width: 761px) {
+  .app.nav-collapsed {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .nav-collapsed .sidebar {
+    padding: 15px 9px;
+  }
+  .nav-collapsed .sidebar-toggle {
+    align-self: center;
+  }
+  .nav-collapsed .brand {
+    margin: 0 auto 29px;
+  }
+  .nav-collapsed .brand b {
+    font-size: 18px;
+    letter-spacing: -0.06em;
+  }
+  .nav-collapsed .brand b span {
+    margin-left: 1px;
+  }
+  .nav-collapsed .brand small,
+  .nav-collapsed .nav-label,
+  .nav-collapsed .navgroup > span,
+  .nav-collapsed .account-name {
+    display: none;
+  }
+  .nav-collapsed .navitem {
+    padding: 10px;
+    justify-content: center;
+    min-height: 40px;
+  }
+  .nav-collapsed .side-bottom {
+    justify-content: center;
+    flex-direction: column;
+  }
+  .nav-collapsed .account {
+    flex: none;
+  }
+  .nav-collapsed .side-bottom .iconbtn {
+    width: 36px;
+  }
+}
+@media (max-width: 760px) {
+  .sidebar-toggle {
+    display: none;
+  }
+  .map-shell {
+    min-height: 340px;
+  }
+  .map-search {
+    max-width: calc(100% - 58px);
+    left: 7px;
+    top: 7px;
+    padding: 5px;
+  }
+  .map-search input {
+    font-size: 11px;
+  }
+  .map-search .primary {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .map-search-row {
+    gap: 4px;
+  }
+  .form-scroll .map-shell {
+    min-height: 260px;
+  }
+}
+
+@media(max-width:760px){.map-layer{bottom:35px}}

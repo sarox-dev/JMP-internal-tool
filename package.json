@@ -11,21 +11,22 @@
     "preview": "vite preview",
     "test": "playwright test",
     "start": "vite preview",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "addresses:import": "node scripts/import-addresses.mjs"
   },
   "keywords": [],
   "author": "",
   "type": "module",
   "dependencies": {
+    "csv-parse": "^7.0.3",
     "fflate": "^0.8.4",
-    "leaflet": "^1.9.4",
     "lucide-react": "^1.96.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@types/leaflet": "^1.9.23",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2",

@@ -103,7 +103,7 @@ export function Admin({
   if (page === "audit") {
     const rows = db.events.filter(
       (e) =>
-        (!actor || e.actor === actor) &&
+        (!actor || (e.actor_id || e.actor) === actor) &&
         [e.action, e.entity, e.changes, e.actor]
           .join(" ")
           .toLowerCase()
@@ -124,10 +124,33 @@ export function Admin({
             onChange={(e) => sa(e.target.value)}
           >
             <option value="">Visi lietotāji</option>
-            {[...new Set(db.events.map((e) => e.actor))].map((x) => (
-              <option key={x}>{x}</option>
+            {[
+              ...new Map(
+                [...db.events]
+                  .reverse()
+                  .map((e) => [e.actor_id || e.actor, e.actor]),
+              ).entries(),
+            ].map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
             ))}
           </select>
+          <a
+            className="secondary"
+            href={
+              "/api/audit.csv?" +
+              new URLSearchParams({
+                ...(db.events.some((e) => e.actor_id === actor)
+                  ? { actorId: actor }
+                  : { actor }),
+                q: query,
+              }).toString()
+            }
+            download="JMP-audits.csv"
+          >
+            Eksportēt CSV ({rows.length})
+          </a>
         </div>
         <div className="table-box">
           <table>
@@ -165,8 +188,12 @@ export function Admin({
     sb(true);
     se("");
     try {
-      if (modal.action === "own") {
-        await api("account", "POST", { current, password });
+      if (modal.action === "own" || modal.action === "own-login") {
+        await api(
+          "account",
+          "POST",
+          modal.action === "own" ? { current, password } : { current, login },
+        );
         sm(null);
         logout();
         return;
@@ -177,6 +204,8 @@ export function Admin({
           : await api("user-action", "POST", {
               action: modal.action,
               id: modal.id,
+              current,
+              login,
             });
       accept(out);
       if (out.password) st(out.password);
@@ -197,7 +226,9 @@ export function Admin({
           <h2>{page === "account" ? me.name : "Darbinieku konti"}</h2>
           <p>
             {page === "account"
-              ? "Maini savu paroli."
+              ? "Lietotājvārds: " +
+                me.login +
+                ". Mainot lietotājvārdu vai paroli, būs jāpieslēdzas no jauna."
               : "Publiska reģistrācija nav pieejama."}
           </p>
         </div>
@@ -208,9 +239,20 @@ export function Admin({
         )}
       </div>
       {page === "account" ? (
-        <button className="secondary" onClick={() => open("own")}>
-          Mainīt paroli
-        </button>
+        <div className="toolbar">
+          <button className="secondary" onClick={() => open("own")}>
+            Mainīt paroli
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              open("own-login");
+              sl(me.login);
+            }}
+          >
+            Mainīt lietotājvārdu
+          </button>
+        </div>
       ) : (
         <div className="table-box">
           <table>
@@ -237,6 +279,15 @@ export function Admin({
                   <td>
                     {u.id !== me.id && (
                       <>
+                        <button
+                          className="link"
+                          onClick={() => {
+                            open("rename", u.id);
+                            sl(u.login);
+                          }}
+                        >
+                          Mainīt lietotājvārdu
+                        </button>
                         <button
                           className="link"
                           onClick={() => open("reset", u.id)}
@@ -267,9 +318,11 @@ export function Admin({
                 ? "Jauns darbinieka konts"
                 : modal.action === "own"
                   ? "Mainīt paroli"
-                  : modal.action === "reset"
-                    ? "Atiestatīt paroli"
-                    : "Mainīt konta statusu"
+                  : ["rename", "own-login"].includes(modal.action)
+                    ? "Mainīt lietotājvārdu"
+                    : modal.action === "reset"
+                      ? "Atiestatīt paroli"
+                      : "Mainīt konta statusu"
           }
           close={() => {
             sm(null);
@@ -320,7 +373,7 @@ export function Admin({
                     Lietotājvārds
                     <input
                       required
-                      pattern="[a-zA-Z0-9._-]{2,40}"
+                      pattern={"[a-zA-Z0-9._-]{2,40}".replace("-", "\\-")}
                       value={login}
                       onChange={(e) => sl(e.target.value)}
                     />
@@ -351,13 +404,53 @@ export function Admin({
                     />
                   </label>
                 </>
+              ) : modal.action === "own-login" || modal.action === "rename" ? (
+                <>
+                  {target && <p>{target.name}</p>}
+                  <label>
+                    Jaunais lietotājvārds
+                    <input
+                      required
+                      value={login}
+                      autoComplete="username"
+                      maxLength={40}
+                      pattern={"[a-zA-Z0-9._-]{2,40}".replace("-", "\\-")}
+                      onChange={(e) => sl(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Pašreizējā parole
+                    <input
+                      required
+                      autoComplete="current-password"
+                      type="password"
+                      value={current}
+                      onChange={(e) => sc(e.target.value)}
+                    />
+                  </label>
+                  <p>Pēc saglabāšanas šī konta sesijas tiks atsauktas.</p>
+                </>
               ) : (
-                <p>
-                  {target?.name}:{" "}
-                  {modal.action === "reset"
-                    ? "iepriekšējā parole un sesijas pārstās darboties."
-                    : "Vai mainīt piekļuves statusu?"}
-                </p>
+                <>
+                  <p>
+                    {target?.name}:{" "}
+                    {modal.action === "reset"
+                      ? "iepriekšējā parole un sesijas pārstās darboties."
+                      : "Vai mainīt piekļuves statusu?"}
+                  </p>
+                  {modal.action === "reset" && (
+                    <label>
+                      Pašreizējā parole
+                      <input
+                        required
+                        autoComplete="current-password"
+                        type="password"
+                        value={current}
+                        onChange={(e) => sc(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </>
               )}
               {error && <p role="alert">{error}</p>}
               <button className="primary" disabled={busy}>

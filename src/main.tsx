@@ -11,6 +11,8 @@ import {
   History,
   Plus,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
   ChevronRight,
   MapPin,
@@ -40,6 +42,7 @@ import { Stats, Exports } from "./Stats";
 import { Admin, SignIn, type Save } from "./Admin";
 import "./style.css";
 import { api } from "./api";
+import { insideLatvia } from "../shared/geo.mjs";
 type Page =
   | "map"
   | "table"
@@ -406,6 +409,7 @@ function App() {
     [page, sp] = useState<Page>("map"),
     [f, sf] = useState<Filters>({ ...clearFilters }),
     [menu, sm] = useState(false),
+    [collapsed, setCollapsed] = useState(false),
     [selected, sel] = useState(""),
     [detail, det] = useState(""),
     [form, sform] = useState<Project | "new" | null>(null),
@@ -497,10 +501,12 @@ function App() {
         key={x}
         className={"navitem " + (page === x ? "active" : "")}
         aria-current={page === x ? "page" : undefined}
+        title={names[x]}
+        aria-label={names[x]}
         onClick={() => switchPage(x)}
       >
         <Icon size={18} />
-        {names[x]}
+        <span className="nav-label">{names[x]}</span>
       </button>
     );
   };
@@ -668,7 +674,7 @@ function App() {
       account: "Piekļuves iestatījumi",
     };
   return (
-    <div className="app">
+    <div className={"app " + (collapsed ? "nav-collapsed" : "")}>
       <header className="mobilebar">
         <button
           className="iconbtn"
@@ -687,6 +693,20 @@ function App() {
         />
       )}
       <aside className={"sidebar " + (menu ? "open" : "")}>
+        <button
+          type="button"
+          className="sidebar-toggle iconbtn"
+          aria-label={collapsed ? "Izvērst sānu paneli" : "Sakļaut sānu paneli"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Izvērst sānu paneli" : "Sakļaut sānu paneli"}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? (
+            <PanelLeftOpen size={19} />
+          ) : (
+            <PanelLeftClose size={19} />
+          )}
+        </button>
         <div className="brand">
           <b>
             JMP<span>/</span>
@@ -706,7 +726,7 @@ function App() {
         <div className="side-bottom">
           <button className="account" onClick={() => switchPage("account")}>
             <span className="avatar">{isAdmin ? "DA" : "DD"}</span>
-            <span>
+            <span className="account-name">
               {me.name}
               <small>{isAdmin ? "Administrators" : "Darbinieks"}</small>
             </span>
@@ -770,7 +790,14 @@ function App() {
                   Latvijas karte
                 </span>
                 <small>
-                  {ps.filter((p) => p.lat !== null && p.lon !== null).length}{" "}
+                  {
+                    ps.filter(
+                      (p) =>
+                        p.lat !== null &&
+                        p.lon !== null &&
+                        insideLatvia(p.lon, p.lat),
+                    ).length
+                  }{" "}
                   punkti
                 </small>
               </div>

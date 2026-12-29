@@ -245,6 +245,14 @@ export function EditForm({
             projects={[]}
             point={p.lat !== null && p.lon !== null ? [p.lat, p.lon] : null}
             onPlace={(lat, lon) => set((prev) => ({ ...prev, lat, lon }))}
+            onAddress={(a) =>
+              set((prev) => ({
+                ...prev,
+                address: a.address,
+                lat: a.lat,
+                lon: a.lon,
+              }))
+            }
           />
           <div className="form-grid">
             {(["lat", "lon"] as const).map((k, i) => (

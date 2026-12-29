@@ -186,50 +186,99 @@ export function exportExcel(ps: Project[]) {
     "laukumu-registrs.xlsx",
   );
 }
+import { latvia, bounds, insideLatvia } from "../shared/geo.mjs";
+export const marketingCount = (ps: Project[]) =>
+  ps.filter(
+    (p) => p.lat !== null && p.lon !== null && insideLatvia(p.lon, p.lat),
+  ).length;
+export function drawMarketing(canvas: HTMLCanvasElement, ps: Project[]) {
+  const g = canvas.getContext("2d");
+  if (!g) throw Error("PNG izveide nav pieejama");
+  const w = canvas.width,
+    h = canvas.height,
+    merc = (lat: number) =>
+      (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 180) / Math.PI;
+  const minX = bounds[0][0],
+    maxX = bounds[1][0],
+    minY = merc(bounds[0][1]),
+    maxY = merc(bounds[1][1]),
+    pad = Math.min(w, h) * 0.08,
+    scale = Math.min(
+      (w - 2 * pad) / (maxX - minX),
+      (h - 2 * pad) / (maxY - minY),
+    ),
+    cx = (minX + maxX) / 2,
+    cy = (minY + maxY) / 2;
+  const xy = (lon: number, lat: number) =>
+    [(lon - cx) * scale + w / 2, (cy - merc(lat)) * scale + h / 2] as const;
+  const trace = () => {
+    g.beginPath();
+    for (const poly of latvia.coordinates)
+      for (const ring of poly) {
+        ring.forEach(([lon, lat], i) => {
+          const [x, y] = xy(lon, lat);
+          i ? g.lineTo(x, y) : g.moveTo(x, y);
+        });
+        g.closePath();
+      }
+  };
+  g.fillStyle = "#f1f3ee";
+  g.fillRect(0, 0, w, h);
+  trace();
+  g.fillStyle = "#dbe7d4";
+  g.fill("evenodd");
+  g.save();
+  trace();
+  g.clip("evenodd");
+  for (const s of shapes) {
+    if (s.t !== "river" && s.t !== "water") continue;
+    g.beginPath();
+    s.p.forEach(([lon, lat], i) => {
+      const [x, y] = xy(lon, lat);
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.strokeStyle = "#9fbdc1";
+    g.fillStyle = "#c1d9df";
+    g.lineWidth = Math.max(0.6, w / 1500);
+    if (s.t === "water") {
+      g.closePath();
+      g.fill();
+    } else g.stroke();
+  }
+  g.restore();
+  trace();
+  g.strokeStyle = "#627e68";
+  g.lineJoin = "round";
+  g.lineWidth = Math.max(1, w / 1050);
+  g.stroke();
+  const r = Math.max(3, Math.min(w, h) * 0.01);
+  for (const p of ps) {
+    if (p.lat === null || p.lon === null || !insideLatvia(p.lon, p.lat))
+      continue;
+    const [x, y] = xy(p.lon, p.lat);
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = "#174e3c";
+    g.fill();
+    g.strokeStyle = "#fff";
+    g.lineWidth = Math.max(1, r * 0.27);
+    g.stroke();
+  }
+  g.fillStyle = "#426052";
+  g.textAlign = "right";
+  g.textBaseline = "bottom";
+  g.font = Math.max(8, Math.round(w * 0.0038)) + "px sans-serif";
+  g.fillText(
+    "Geoportal of Latvia / geoBoundaries CC BY 4.0; Natural Earth",
+    w - 12,
+    h - 10,
+  );
+}
 export async function exportPng(ps: Project[]) {
   const canvas = document.createElement("canvas");
   canvas.width = 3200;
   canvas.height = 1900;
-  const g = canvas.getContext("2d");
-  if (!g) throw Error("PNG izveide nav pieejama");
-  const proj = (lon: number, lat: number) => [
-    (lon - 24.65) * 370 + 1600,
-    (-lat + 56.9) * 680 + 950,
-  ];
-  g.fillStyle = "#c9dfdf";
-  g.fillRect(0, 0, 3200, 1900);
-  for (const s of shapes) {
-    g.beginPath();
-    s.p.forEach(([lon, lat], i) => {
-      const [x, y] = proj(lon, lat);
-      if (!i) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    });
-    if (s.t === "river") {
-      g.strokeStyle = "#abcacb";
-      g.lineWidth = 2;
-      g.stroke();
-    } else {
-      g.closePath();
-      g.fillStyle =
-        s.t === "lv" ? "#f6f5e9" : s.t === "land" ? "#e5e9de" : "#c9dfdf";
-      g.fill();
-      g.strokeStyle = "#a5b29f";
-      g.lineWidth = 2;
-      g.stroke();
-    }
-  }
-  for (const p of ps) {
-    if (p.lat === null || p.lon === null) continue;
-    const [x, y] = proj(p.lon, p.lat);
-    g.beginPath();
-    g.arc(x, y, 12, 0, Math.PI * 2);
-    g.fillStyle = "#215d47";
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = "#fff";
-    g.stroke();
-  }
+  drawMarketing(canvas, ps);
   const blob = await new Promise<Blob | null>((r) =>
     canvas.toBlob(r, "image/png"),
   );

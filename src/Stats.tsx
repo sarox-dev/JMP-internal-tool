@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, ImageDown } from "lucide-react";
 import { aggregate, money, type Project } from "./model";
-import { exportExcel, exportPng } from "./exports";
+import {
+  exportExcel,
+  exportPng,
+  drawMarketing,
+  marketingCount,
+} from "./exports";
 export function Stats({ ps }: { ps: Project[] }) {
   const [group, sg] = useState("Reģions");
   const sum = ps.reduce((s, p) => s + (p.amount ?? 0), 0),
@@ -76,6 +81,10 @@ export function Exports({ ps }: { ps: Project[] }) {
   const [err, se] = useState("");
   const [skip, setSkip] = useState<string[]>([]);
   const chosen = ps.filter((p) => !skip.includes(p.id));
+  const preview = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (preview.current) drawMarketing(preview.current, chosen);
+  }, [ps, skip]);
   return (
     <>
       <div className="export-list">
@@ -104,8 +113,7 @@ export function Exports({ ps }: { ps: Project[] }) {
             <h2>Karte mārketingam</h2>
             <p>
               3200 × 1900 px. Tikai izvēlētie punkti, bez adresēm un uzrakstiem.
-              Ar koordinātām:{" "}
-              {chosen.filter((p) => p.lat !== null && p.lon !== null).length}.
+              Latvijas punkti: {marketingCount(chosen)}.
             </p>
           </div>
           <button
@@ -119,6 +127,19 @@ export function Exports({ ps }: { ps: Project[] }) {
         </section>
         {err && <p role="alert">{err}</p>}
       </div>
+      <section className="panel marketing-preview">
+        <h2>PNG priekšskatījums</h2>
+        <p>
+          {marketingCount(chosen)} punkti Latvijas teritorijā. Attēls 3200 ×
+          1900 px; bez projektu privātās informācijas.
+        </p>
+        <canvas
+          ref={preview}
+          width={960}
+          height={570}
+          aria-label="Mārketinga kartes priekšskatījums"
+        />
+      </section>
       <details className="panel">
         <summary>Izvēlēties atsevišķus projektus ({chosen.length})</summary>
         <div className="choicelist">

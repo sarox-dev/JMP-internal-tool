@@ -1,3 +1,4 @@
+import { insideLatvia, searchAddresses } from "./map.mjs";
 import { DatabaseSync } from "node:sqlite";
 import {
   randomBytes,
@@ -164,6 +165,15 @@ export function createApi(seed) {
  CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, time TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, changes TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS login_attempts(key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);`);
+  // Non-destructive schema migration: old event actors remain unchanged, ID unknown.
+  if (
+    !db
+      .prepare("PRAGMA table_info(audit)")
+      .all()
+      .some((col) => col.name === "actor_id")
+  )
+    db.exec("ALTER TABLE audit ADD COLUMN actor_id TEXT");
+  const dummyHash = saltHash(generated());
   const get = (sql) => db.prepare(sql).get(),
     row = () => get("SELECT revision,payload FROM registry WHERE id=1");
   const tx = (fn) => {
@@ -179,14 +189,17 @@ export function createApi(seed) {
   };
   const audit = (u, action, entity, changes) =>
     db
-      .prepare("INSERT INTO audit VALUES(?,?,?,?,?,?)")
+      .prepare(
+        "INSERT INTO audit(id,actor,time,action,entity,changes,actor_id) VALUES(?,?,?,?,?,?,?)",
+      )
       .run(
         randomUUID(),
-        u.name + " (" + u.login + ")",
+        u ? u.name + " (" + u.login + ")" : "Nezināms konts",
         now(),
         action,
         entity,
         changes,
+        u?.id ?? null,
       );
   if (!get("SELECT id FROM users LIMIT 1")) {
     const pass = process.env.JMP_ADMIN_PASSWORD || generated();
@@ -305,6 +318,68 @@ export function createApi(seed) {
     );
   const revoke = (id) =>
     db.prepare("DELETE FROM sessions WHERE user=?").run(id);
+  const normLogin = (value) =>
+    String(value ?? "")
+      .trim()
+      .toLowerCase();
+  const rename = (target, newLogin, actor) => {
+    ensure(
+      validLogin(newLogin),
+      "Lietotājvārds: 2–40 latīņu burti, cipari, . _ -.",
+    );
+    ensure(
+      newLogin !== target.login,
+      "Jaunais lietotājvārds sakrīt ar pašreizējo.",
+    );
+    ensure(
+      !db
+        .prepare("SELECT id FROM users WHERE login=? AND id<>?")
+        .get(newLogin, target.id),
+      "Lietotājvārds jau pastāv.",
+      409,
+    );
+    db.prepare("UPDATE users SET login=? WHERE id=?").run(newLogin, target.id);
+    revoke(target.id);
+    audit(
+      actor,
+      "Lietotājvārds mainīts",
+      target.id,
+      JSON.stringify({
+        pirms: { login: target.login },
+        pēc: { login: newLogin },
+      }),
+    );
+  };
+  const requireCurrent = (u, current) => {
+    const key = "reauth:" + u.id,
+      at = Date.now();
+    const a = db.prepare("SELECT * FROM login_attempts WHERE key=?").get(key);
+    ensure(
+      !a || a.until < at || a.count < 10,
+      "Pārāk daudz mēģinājumu. Pamēģini pēc 15 minūtēm.",
+      429,
+    );
+    if (!verify(current, u.password)) {
+      if (!a || a.until < at || a.count < 3)
+        audit(
+          u,
+          "Neizdevās atkārtota autentifikācija",
+          u.id,
+          "Nepareiza pašreizējā parole",
+        );
+      db.prepare(
+        "INSERT INTO login_attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN until<? THEN 1 ELSE count+1 END,until=CASE WHEN until<? THEN excluded.until ELSE until END",
+      ).run(key, at + 900000, at, at);
+      err(403, "Nepareiza pašreizējā parole.");
+    }
+    db.prepare("DELETE FROM login_attempts WHERE key=?").run(key);
+  };
+  const csvCell = (value) => {
+    let v = String(value ?? "");
+    // Prevent formula evaluation by spreadsheet software, including after leading whitespace.
+    if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  };
   return async (req, res, next) => {
     const path = new URL(req.url, "http://localhost").pathname;
     if (!path.startsWith("/api/")) return next();
@@ -341,7 +416,14 @@ export function createApi(seed) {
         const u = db
           .prepare("SELECT * FROM users WHERE login=? AND active=1")
           .get(login);
-        if (!verify(b.password, u?.password)) {
+        if (!verify(b.password, u?.password || dummyHash) || !u) {
+          if (!a || a.until < Date.now() || a.count < 3)
+            audit(
+              u || null,
+              "Neizdevās pieteikšanās",
+              u?.id || "Autentifikācija",
+              "Noraidīti piekļuves dati",
+            );
           db.prepare(
             "INSERT INTO login_attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN until<? THEN 1 ELSE count+1 END,until=CASE WHEN until<? THEN excluded.until ELSE until END",
           ).run(key, Date.now() + 900000, Date.now(), Date.now());
@@ -355,11 +437,69 @@ export function createApi(seed) {
           u.id,
           Date.now() + 43200000,
         );
+        audit(u, "Pieteikšanās", u.id, "Sesija izveidota");
         cookie(res, t, 43200);
         return send(res, 200, { me: pub(u), state: state(u) });
       }
       const u = session(req);
       ensure(u, "Nepieciešama autorizācija.", 401);
+      if (path === "/api/addresses" && method === "GET") {
+        return send(res, 200, {
+          results: await searchAddresses(
+            new URL(req.url, "http://localhost").searchParams.get("q"),
+          ),
+        });
+      }
+      if (path === "/api/audit.csv" && method === "GET") {
+        ensure(u.role === "admin", "Tikai administratoram.", 403);
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const actor = params.get("actor") || "",
+          actorId = params.get("actorId") || "",
+          query = (params.get("q") || "").toLowerCase();
+        const rows = db
+          .prepare(
+            "SELECT time,actor,actor_id,action,entity,changes FROM audit ORDER BY rowid DESC",
+          )
+          .all()
+          .filter(
+            (e) =>
+              (!actor || e.actor === actor) &&
+              (!actorId || e.actor_id === actorId) &&
+              [e.action, e.entity, e.changes, e.actor]
+                .join(" ")
+                .toLowerCase()
+                .includes(query),
+          );
+        const csv = [
+          [
+            "Laiks (UTC)",
+            "Lietotājs",
+            "Lietotāja ID",
+            "Darbība",
+            "Objekts",
+            "Izmaiņas",
+          ],
+          ...rows.map((e) => [
+            e.time,
+            e.actor,
+            e.actor_id,
+            e.action,
+            e.entity,
+            e.changes,
+          ]),
+        ]
+          .map((r) => r.map(csvCell).join(";"))
+          .join("\r\n");
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader(
+          "Content-Disposition",
+          'attachment; filename="JMP-audits.csv"',
+        );
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return res.end("\uFEFF" + csv);
+      }
       if (path === "/api/state" && method === "GET")
         return send(res, 200, { me: pub(u), state: state(u) });
       if (path === "/api/logout" && method === "POST") {
@@ -367,6 +507,7 @@ export function createApi(seed) {
           req.headers.cookie || "",
         )?.[1];
         if (t) db.prepare("DELETE FROM sessions WHERE token=?").run(hash(t));
+        audit(u, "Izrakstīšanās", u.id, "Sesija pārtraukta");
         cookie(res, "", 0);
         return send(res, 200, { ok: true });
       }
@@ -396,6 +537,18 @@ export function createApi(seed) {
           );
           const before = new Map(old.projects.map((p) => [p.id, p])),
             after = new Map(projects.map((p) => [p.id, p]));
+          for (const p of projects) {
+            const previous = before.get(p.id);
+            if (
+              p.lat !== null &&
+              p.lon !== null &&
+              (!previous || previous.lat !== p.lat || previous.lon !== p.lon)
+            )
+              ensure(
+                insideLatvia(p.lon, p.lat),
+                "Kartes punkts drīkst atrasties tikai Latvijas teritorijā.",
+              );
+          }
           for (const p of old.projects) {
             const n = after.get(p.id);
             if (!n) {
@@ -504,31 +657,48 @@ export function createApi(seed) {
       }
       if (path === "/api/account" && method === "POST") {
         const b = await body(req);
-        ensure(session(req), "Sesija beigusies.", 401);
-        ensure(
-          verify(b.current, u.password),
-          "Nepareiza pašreizējā parole.",
-          403,
-        );
-        ensure(
-          password(b.password),
-          "Jaunajai parolei jābūt 12–256 rakstzīmes garai.",
-        );
-        tx(() => {
-          db.prepare("UPDATE users SET password=? WHERE id=?").run(
-            saltHash(b.password),
-            u.id,
+        const fresh = session(req);
+        ensure(fresh, "Sesija beigusies.", 401);
+        requireCurrent(fresh, b.current);
+        if (b.login !== undefined) {
+          ensure(
+            b.password === undefined,
+            "Maini paroli un lietotājvārdu atsevišķi.",
           );
-          revoke(u.id);
-          audit(u, "Parole mainīta", u.login, "Nomainīta sava parole");
-        });
+          tx(() => rename(fresh, normLogin(b.login), fresh));
+        } else {
+          ensure(
+            password(b.password),
+            "Jaunajai parolei jābūt 12–256 rakstzīmes garai.",
+          );
+          ensure(
+            !verify(b.password, fresh.password),
+            "Jaunā parole nedrīkst sakrist ar pašreizējo.",
+          );
+          tx(() => {
+            db.prepare("UPDATE users SET password=? WHERE id=?").run(
+              saltHash(b.password),
+              fresh.id,
+            );
+            revoke(fresh.id);
+            audit(
+              fresh,
+              "Parole mainīta",
+              fresh.id,
+              "Nomainīta sava parole; sesijas atsauktas",
+            );
+          });
+        }
         cookie(res, "", 0);
         return send(res, 200, { ok: true });
       }
       if (path === "/api/user-action" && method === "POST") {
         ensure(u.role === "admin", "Tikai administratoram.", 403);
         const b = await body(req);
-        ensure(session(req)?.role === "admin", "Sesija beigusies.", 401);
+        const fresh = session(req);
+        ensure(fresh?.role === "admin", "Sesija beigusies.", 401);
+        if (b.action === "reset" || b.action === "rename")
+          requireCurrent(fresh, b.current);
         const t = db.prepare("SELECT * FROM users WHERE id=?").get(b.id);
         ensure(
           t && t.id !== u.id && t.role === "employee",
@@ -536,7 +706,9 @@ export function createApi(seed) {
         );
         let p = null;
         tx(() => {
-          if (b.action === "reset") {
+          if (b.action === "rename") {
+            rename(t, normLogin(b.login), fresh);
+          } else if (b.action === "reset") {
             p = generated();
             db.prepare("UPDATE users SET password=? WHERE id=?").run(
               saltHash(p),
@@ -544,7 +716,7 @@ export function createApi(seed) {
             );
             revoke(t.id);
             audit(
-              u,
+              fresh,
               "Parole atiestatīta",
               t.login,
               "Iepriekšējās sesijas atsauktas",
@@ -556,7 +728,7 @@ export function createApi(seed) {
             );
             revoke(t.id);
             audit(
-              u,
+              fresh,
               t.active ? "Konts deaktivizēts" : "Konts aktivizēts",
               t.login,
               JSON.stringify({
@@ -566,7 +738,11 @@ export function createApi(seed) {
             );
           } else err(400, "Nezināma darbība.");
         });
-        return send(res, 200, { password: p, state: state(u), me: pub(u) });
+        return send(res, 200, {
+          password: p,
+          state: state(fresh),
+          me: pub(fresh),
+        });
       }
       err(404, "API ceļš nav atrasts.");
     } catch (e) {

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { unzipSync, strFromU8 } from "fflate";
 import {
   warranty,
@@ -40,9 +40,13 @@ test.beforeEach(async ({ page }) => {
 });
 test("desktop, map and search", async ({ page }) => {
   await expect(page.locator(".map-marker")).toHaveCount(11);
-  await expect(
-    page.locator(".leaflet-overlay-pane path").first(),
-  ).toBeVisible();
+  await expect(page.locator(".maplibregl-canvas").first()).toBeVisible();
+  await expect(page.locator(".map-canvas")).toHaveAttribute(
+    "data-ready",
+    "true",
+    { timeout: 15000 },
+  );
+  await page.waitForTimeout(500);
   await page.screenshot({
     path: "test-results/jmp-desktop.png",
     fullPage: true,
@@ -67,7 +71,9 @@ test("create, manual point, upload, update, reload, archive, restore, delete, au
   let dlg = page.getByRole("dialog");
   await dlg.getByLabel("Nosaukums *", { exact: true }).fill("Testa pagalms");
   await dlg.getByLabel("Adrese", { exact: true }).fill("Parauga laukums");
-  await dlg.locator(".map-canvas").click({ position: { x: 130, y: 125 } });
+  await dlg
+    .locator(".maplibregl-canvas")
+    .click({ position: { x: 340, y: 155 } });
   await expect(dlg.getByLabel("Platums", { exact: true })).not.toHaveValue("");
   await dlg
     .getByLabel("Pievienot: Iekārtu sērijas", { exact: true })
@@ -140,6 +146,27 @@ test("exports are actual files and selected content, statistics and catalog", as
   expect(png.toString("hex", 0, 8)).toBe("89504e470d0a1a0a");
   expect(png.readUInt32BE(16)).toBe(3200);
   expect(png.readUInt32BE(20)).toBe(1900);
+  await writeFile("test-results/jmp-marketing.png", png);
+  const pixelCounts = await page.evaluate(async (bytes) => {
+    const image = await createImageBitmap(
+      new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+    );
+    const c = document.createElement("canvas");
+    c.width = image.width;
+    c.height = image.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(image, 0, 0);
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    let dot = 0,
+      land = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 23 && data[i + 1] === 78 && data[i + 2] === 60) dot++;
+      if (data[i] === 219 && data[i + 1] === 231 && data[i + 2] === 212) land++;
+    }
+    return { dot, land };
+  }, Array.from(png));
+  expect(pixelCounts.dot).toBeGreaterThan(300);
+  expect(pixelCounts.land).toBeGreaterThan(100000);
   await page.getByRole("button", { name: "Klasifikatori" }).click();
   await page.getByRole("button", { name: "Pārdēvēt" }).first().click();
   await page.getByLabel("Nosaukums").fill("Rotaļu zona");
@@ -199,6 +226,12 @@ test("account creation, code regeneration, rights, deactivation", async ({
 test("mobile layout, navigation and form", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".map-main")).toBeVisible();
+  await expect(page.locator(".map-canvas")).toHaveAttribute(
+    "data-ready",
+    "true",
+    { timeout: 15000 },
+  );
+  await page.waitForTimeout(500);
   await page.screenshot({
     path: "test-results/jmp-mobile.png",
     fullPage: true,
@@ -307,4 +340,52 @@ test("API denies unauthorized state and files; shared sessions, roles, revision 
   expect((await req.get("/api/state")).status()).toBe(401);
   await second.close();
   await anon.dispose();
+});
+
+test("Latvia WebGL map, address search, collapse, and geo validation", async ({
+  page,
+}) => {
+  await expect(page.locator(".map-canvas")).toHaveAttribute(
+    "data-renderer",
+    "webgl",
+  );
+  const map = page.locator(".maplibregl-canvas");
+  await expect(map).toBeVisible();
+  await page.getByRole("button", { name: "Sakļaut sānu paneli" }).click();
+  await expect(page.locator(".app")).toHaveClass(/nav-collapsed/);
+  await page.getByRole("button", { name: "Izvērst sānu paneli" }).click();
+  await expect(page.locator(".app")).not.toHaveClass(/nav-collapsed/);
+  await page.getByLabel("Meklēt adresi Latvijā").fill("Brīvības iela 38 Rīga");
+  await page.getByRole("button", { name: "Meklēt", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Brīvības iela 38, Rīga, LV-1050" })
+    .click();
+  await expect(page.locator(".address-pin")).toHaveCount(1);
+  await expect(page.locator(".map-zoom")).toContainText("17", {
+    timeout: 10000,
+  });
+  await page.getByRole("button", { name: "Attālināt", exact: true }).click();
+  await expect(page.locator(".map-zoom")).toContainText("16", {
+    timeout: 10000,
+  });
+  await page.getByLabel("Meklēt adresi Latvijā").fill("Tallinn");
+  await page.getByRole("button", { name: "Meklēt", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Latvijā atbilstoša adrese nav atrasta",
+  );
+  const session = await (await page.request.get("/api/state")).json();
+  const p = {
+    ...session.state.projects[0],
+    id: "LR-outside-test",
+    lat: 59.44,
+    lon: 24.75,
+    archived: null,
+    photo: "",
+  };
+  const response = await page.request.put("/api/registry", {
+    headers: { Origin: "http://127.0.0.1:4186" },
+    data: { ...session.state, projects: [...session.state.projects, p] },
+  });
+  expect(response.status()).toBe(400);
+  expect(await response.text()).toContain("Latvijas teritorijā");
 });

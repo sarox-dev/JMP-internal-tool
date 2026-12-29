@@ -27,6 +27,7 @@ export type EventItem = {
   id: string;
   time: string;
   actor: string;
+  actor_id?: string | null;
   action: string;
   entity: string;
   changes: string;
