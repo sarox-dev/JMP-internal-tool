@@ -1,39 +1,104 @@
 import { useState } from "react";
 import { Dialog } from "./Form";
-import { demoCode, uid, type User, type State } from "./model";
+import { api } from "./api";
+import type { State, User } from "./model";
 export type Save = (
   next: State,
   action: string,
   entity: string,
   changes: string,
-) => boolean;
+) => Promise<boolean>;
+type Data = { state: State; me: User };
+export function SignIn({ enter }: { enter: (d: Data) => void }) {
+  const [login, sl] = useState(""),
+    [password, sp] = useState(""),
+    [error, se] = useState(""),
+    [busy, sb] = useState(false);
+  return (
+    <main className="login">
+      <div className="brand">
+        <b>
+          JMP<span>/</span>
+        </b>
+        <small>Reģistrs</small>
+      </div>
+      <h1>Darbinieku ieeja</h1>
+      <p>Ienāc ar administratora izveidoto kontu.</p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          sb(true);
+          se("");
+          try {
+            enter(await api("login", "POST", { login, password }));
+          } catch (e: any) {
+            se(e.message);
+          } finally {
+            sb(false);
+            sp("");
+          }
+        }}
+      >
+        <label>
+          Lietotājvārds
+          <input
+            autoComplete="username"
+            required
+            value={login}
+            onChange={(e) => sl(e.target.value)}
+          />
+        </label>
+        <label>
+          Parole
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => sp(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy} className="primary">
+          Ienākt
+        </button>
+      </form>
+    </main>
+  );
+}
 export function Admin({
   db,
   me,
-  save,
+  accept,
+  logout,
   page,
 }: {
   db: State;
   me: User;
-  save: Save;
+  accept: (d: Data) => void;
+  logout: () => void;
   page: "users" | "audit" | "account";
 }) {
-  const [modal, sm] = useState<string | null>(null),
+  const [modal, sm] = useState<{ action: string; id?: string } | null>(null),
     [name, sn] = useState(""),
     [login, sl] = useState(""),
-    [code, sc] = useState(""),
-    [err, se] = useState(""),
-    [q, sq] = useState(""),
-    [actor, sa] = useState("");
-  const open = (id: string) => {
-    sm(id);
-    sc("");
-    se("");
+    [current, sc] = useState(""),
+    [password, sp] = useState(""),
+    [temp, st] = useState(""),
+    [error, se] = useState(""),
+    [query, sq] = useState(""),
+    [actor, sa] = useState(""),
+    [busy, sb] = useState(false);
+  const open = (action: string, id?: string) => {
+    sm({ action, id });
     sn("");
     sl("");
+    sc("");
+    sp("");
+    st("");
+    se("");
   };
-  const admin = me.role === "admin";
-  if (page !== "account" && !admin)
+  if (page !== "account" && me.role !== "admin")
     return <p>Pieejams tikai administratoram.</p>;
   if (page === "audit") {
     const rows = db.events.filter(
@@ -42,7 +107,7 @@ export function Admin({
         [e.action, e.entity, e.changes, e.actor]
           .join(" ")
           .toLowerCase()
-          .includes(q.toLowerCase()),
+          .includes(query.toLowerCase()),
     );
     return (
       <>
@@ -50,7 +115,7 @@ export function Admin({
           <input
             aria-label="Meklēt auditā"
             placeholder="Meklēt darbību vai izmaiņas…"
-            value={q}
+            value={query}
             onChange={(e) => sq(e.target.value)}
           />
           <select
@@ -82,7 +147,9 @@ export function Admin({
                   <td>{e.actor}</td>
                   <td>{e.action}</td>
                   <td>{e.entity}</td>
-                  <td>{e.changes}</td>
+                  <td style={{ overflowWrap: "anywhere", maxWidth: 500 }}>
+                    {e.changes}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -92,7 +159,37 @@ export function Admin({
       </>
     );
   }
-  const target = db.users.find((u) => u.id === modal);
+  const target = db.users.find((u) => u.id === modal?.id);
+  async function submit() {
+    if (!modal || busy) return;
+    sb(true);
+    se("");
+    try {
+      if (modal.action === "own") {
+        await api("account", "POST", { current, password });
+        sm(null);
+        logout();
+        return;
+      }
+      const out =
+        modal.action === "new"
+          ? await api("users", "POST", { login, name })
+          : await api("user-action", "POST", {
+              action: modal.action,
+              id: modal.id,
+            });
+      accept(out);
+      if (out.password) st(out.password);
+      else sm(null);
+    } catch (e: any) {
+      se(e.message);
+      if (e.status === 401) logout();
+    } finally {
+      sb(false);
+      sp("");
+      sc("");
+    }
+  }
   return (
     <>
       <div className="section-lead">
@@ -100,7 +197,7 @@ export function Admin({
           <h2>{page === "account" ? me.name : "Darbinieku konti"}</h2>
           <p>
             {page === "account"
-              ? "Šī ir vietējā testa sesija. Nelieto īstu paroli."
+              ? "Maini savu paroli."
               : "Publiska reģistrācija nav pieejama."}
           </p>
         </div>
@@ -111,8 +208,8 @@ export function Admin({
         )}
       </div>
       {page === "account" ? (
-        <button className="secondary" onClick={() => open(me.id)}>
-          Mainīt testa paroli
+        <button className="secondary" onClick={() => open("own")}>
+          Mainīt paroli
         </button>
       ) : (
         <div className="table-box">
@@ -138,16 +235,21 @@ export function Admin({
                   </td>
                   <td>{u.active ? "Aktīvs" : "Deaktivizēts"}</td>
                   <td>
-                    <button className="link" onClick={() => open(u.id)}>
-                      Atiestatīt paroli
-                    </button>
                     {u.id !== me.id && (
-                      <button
-                        className="link"
-                        onClick={() => open("state:" + u.id)}
-                      >
-                        {u.active ? "Deaktivizēt" : "Aktivizēt"}
-                      </button>
+                      <>
+                        <button
+                          className="link"
+                          onClick={() => open("reset", u.id)}
+                        >
+                          Atiestatīt paroli
+                        </button>
+                        <button
+                          className="link"
+                          onClick={() => open("toggle", u.id)}
+                        >
+                          {u.active ? "Deaktivizēt" : "Aktivizēt"}
+                        </button>
+                      </>
                     )}
                   </td>
                 </tr>
@@ -159,113 +261,51 @@ export function Admin({
       {modal && (
         <Dialog
           title={
-            code
-              ? "Testa piekļuves kods"
-              : modal === "new"
+            temp
+              ? "Pagaidu parole"
+              : modal.action === "new"
                 ? "Jauns darbinieka konts"
-                : modal.startsWith("state:")
-                  ? "Mainīt konta statusu"
-                  : "Jauna testa parole"
+                : modal.action === "own"
+                  ? "Mainīt paroli"
+                  : modal.action === "reset"
+                    ? "Atiestatīt paroli"
+                    : "Mainīt konta statusu"
           }
-          close={() => sm(null)}
+          close={() => {
+            sm(null);
+            st("");
+            sc("");
+            sp("");
+          }}
         >
-          {code ? (
+          {temp ? (
             <div className="modal-body">
-              <p>Šis ģenerētais kods der tikai šajā pārlūkā.</p>
-              <code>{code}</code>
               <p>
-                <button className="primary" onClick={() => sm(null)}>
+                Nodod šo paroli darbiniekam drošā veidā. Tā vairs netiks rādīta.
+                Pēc ieiešanas darbinieks to var nomainīt.
+              </p>
+              <code style={{ overflowWrap: "anywhere" }}>{temp}</code>
+              <p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    sm(null);
+                    st("");
+                  }}
+                >
                   Gatavs
                 </button>
               </p>
-            </div>
-          ) : modal.startsWith("state:") ? (
-            <div className="modal-body">
-              <p>
-                Vai mainīt lietotāja{" "}
-                {db.users.find((u) => u.id === modal.slice(6))?.name} piekļuvi?
-              </p>
-              <button
-                className="primary"
-                onClick={() => {
-                  const u = db.users.find((u) => u.id === modal.slice(6))!;
-                  if (
-                    admin &&
-                    u.id !== me.id &&
-                    save(
-                      {
-                        ...db,
-                        users: db.users.map((x) =>
-                          x.id === u.id ? { ...x, active: !x.active } : x,
-                        ),
-                      },
-                      u.active ? "Konts deaktivizēts" : "Konts aktivizēts",
-                      u.name,
-                      "Mainīts piekļuves statuss",
-                    )
-                  )
-                    sm(null);
-                }}
-              >
-                Apstiprināt
-              </button>
             </div>
           ) : (
             <form
               className="modal-body"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (
-                  modal === "new" &&
-                  (!admin ||
-                    !name.trim() ||
-                    db.users.some(
-                      (x) =>
-                        x.login.toLowerCase() === login.trim().toLowerCase(),
-                    ))
-                ) {
-                  se("Norādi vārdu un unikālu lietotājvārdu.");
-                  return;
-                }
-                if (
-                  modal !== "new" &&
-                  (!target || (!admin && target.id !== me.id))
-                )
-                  return;
-                const c = demoCode();
-                const u =
-                  modal === "new"
-                    ? {
-                        id: uid(),
-                        name: name.trim(),
-                        login: login.trim().toLowerCase(),
-                        active: true,
-                        role: "employee" as const,
-                        demoCode: c,
-                      }
-                    : { ...(target as User), demoCode: c };
-                if (
-                  save(
-                    {
-                      ...db,
-                      users:
-                        modal === "new"
-                          ? [...db.users, u]
-                          : db.users.map((x) => (x.id === u.id ? u : x)),
-                    },
-                    modal === "new"
-                      ? "Konts izveidots"
-                      : "Nomainīta testa parole",
-                    u.name,
-                    modal === "new"
-                      ? "Pievienots darbinieks"
-                      : "Izsniegts jauns testa kods",
-                  )
-                )
-                  sc(c);
+                void submit();
               }}
             >
-              {modal === "new" ? (
+              {modal.action === "new" ? (
                 <>
                   <label>
                     Vārds
@@ -280,87 +320,57 @@ export function Admin({
                     Lietotājvārds
                     <input
                       required
-                      pattern="[a-zA-Z0-9._]{2,40}"
+                      pattern="[a-zA-Z0-9._-]{2,40}"
                       value={login}
                       onChange={(e) => sl(e.target.value)}
                     />
                   </label>
                 </>
+              ) : modal.action === "own" ? (
+                <>
+                  <label>
+                    Pašreizējā parole
+                    <input
+                      required
+                      autoComplete="current-password"
+                      type="password"
+                      value={current}
+                      onChange={(e) => sc(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Jaunā parole (vismaz 12 rakstzīmes)
+                    <input
+                      required
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      maxLength={256}
+                      value={password}
+                      onChange={(e) => sp(e.target.value)}
+                    />
+                  </label>
+                </>
               ) : (
                 <p>
-                  Iepriekšējais testa kods vairs nedarbosies. Konts:{" "}
-                  {target?.name}.
+                  {target?.name}:{" "}
+                  {modal.action === "reset"
+                    ? "iepriekšējā parole un sesijas pārstās darboties."
+                    : "Vai mainīt piekļuves statusu?"}
                 </p>
               )}
-              <p className="quiet">
-                Demonstrācija ģenerē tikai testa kodus. Īstu paroli neievadi.
-              </p>
-              {err && <p role="alert">{err}</p>}
-              <button className="primary">
-                {modal === "new" ? "Izveidot" : "Ģenerēt jaunu kodu"}
+              {error && <p role="alert">{error}</p>}
+              <button className="primary" disabled={busy}>
+                {modal.action === "new"
+                  ? "Izveidot"
+                  : modal.action === "own"
+                    ? "Saglabāt paroli"
+                    : "Apstiprināt"}
               </button>
             </form>
           )}
         </Dialog>
       )}
     </>
-  );
-}
-export function SignIn({ db, enter }: { db: State; enter: (u: User) => void }) {
-  const [login, sl] = useState(""),
-    [code, sc] = useState(""),
-    [err, se] = useState("");
-  return (
-    <main className="login">
-      <div className="brand">
-        <b>
-          JMP<span>/</span>
-        </b>
-        <small>Reģistrs</small>
-      </div>
-      <h1>Darbinieku ieeja</h1>
-      <p>Lokāls demonstrācijas režīms. Ievadi tikai testa konta datus.</p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const u = db.users.find(
-            (u) => u.active && u.login === login.trim() && u.demoCode === code,
-          );
-          if (u) enter(u);
-          else se("Nepareizs testa kods vai neaktīvs konts.");
-        }}
-      >
-        <label>
-          Lietotājvārds
-          <input
-            autoComplete="off"
-            required
-            value={login}
-            onChange={(e) => sl(e.target.value)}
-          />
-        </label>
-        <label>
-          Testa kods
-          <input
-            type="password"
-            autoComplete="off"
-            required
-            value={code}
-            onChange={(e) => sc(e.target.value)}
-          />
-        </label>
-        {err && <p role="alert">{err}</p>}
-        <button className="primary">Ienākt</button>
-      </form>
-      <details>
-        <summary>Sākotnējie demo konti</summary>
-        <p>
-          admin / DEMO-ADMIN
-          <br />
-          darbinieks / DEMO-TEAM
-        </p>
-        <p>Pēc koda maiņas izmanto jauno kodu.</p>
-      </details>
-    </main>
   );
 }

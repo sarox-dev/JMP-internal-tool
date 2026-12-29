@@ -1,38 +1,69 @@
 # JMP / Laukumu reģistrs
 
-Latvisks, interaktīvs frontend prototips pabeigto laukumu reģistram. 12 izdomāti ieraksti (11 aktīvi, 1 arhīvā); nosaukumi, adreses, klienti un summas nav uzņēmuma dati. Dažām kartītēm ir skaidri marķētas koncepta ilustrācijas, nevis reālu objektu fotogrāfijas.
+Latviska iekšējā lietotne pabeigto laukumu reģistram. React + TypeScript frontend, Node.js 24 + SQLite backend. Viens process, viena izcelsme, viena datubāze. Nav nepieciešams instalēt atsevišķu DB vai palaist otru termināli.
 
-## Palaist
+## Palaist lokāli
 
-Nepieciešams Node.js 24 LTS un npm.
+Nepieciešams **Node.js 24 LTS** un npm (SQLite ir Node iebūvēts).
 
 ```sh
 npm ci
-npm run dev
+npm run dev -- --host 0.0.0.0
 ```
 
-Atver terminālī norādīto vietējo adresi. Produkcijas būvējuma pārbaude: `npm run build && npm run preview`. Drošība šeit ir tikai lomu demonstrācija. Nepublicē to ar uzņēmuma datiem.
+Atver terminālī norādīto adresi (parasti http://localhost:5173/). Tajā pašā uzticamajā lokālajā tīklā citam datoram vari atvērt terminālī norādīto Network adresi. Frontend un API strādā automātiski tajā pašā portā.
 
-**Bez instalēšanas:** ja saņēmi sagatavoto failu `JMP-prieksskatijums.html`, lejupielādē un atver to ar datora Chrome vai Firefox. Lai to uzģenerētu no šī koda, palaid `npm run portable`; fails būs mapē `dist/`.
+Pirmajā palaišanā serveris izveido **tukšu** reģistru, vienu administratoru (`admin`) un kriptogrāfiski nejaušu paroli. Parole **nav** repo vai tīmekļa lapā; lokāli nolasāma failā `data/initial-admin.txt`. Faila tiesības Linux/macOS ir 0600. Pēc pirmās ieiešanas sadaļā **Mans konts** nomaini paroli un izdzēs šo failu. Ja vēlies savu sākuma paroli, iestati `JMP_ADMIN_PASSWORD` pirms pirmās palaišanas (vismaz 12 rakstzīmes, glabā to droši, neraksti komandvēsturē). Esošas DB gadījumā inicializācijas iestatījumi neko nemaina.
 
-## Izmēģini 5 minūtēs
+### Testa vide ar sintētiskiem datiem
 
-1. Atver kartes punktu, apskati projekta kartīti. Izmēģini adreses meklēšanu, reģiona filtru un pogu **Tabula**. Viena atlase tiek lietota kartē, tabulā, statistikā un eksportā.
-2. **Jauns projekts**: pietiek ar nosaukumu. Ievadi adresi vai klikšķini kartē; tās ir neatkarīgas vērtības. Vari pievienot vienu testa foto (JPG, PNG, WebP), vairākas kategorijas, sērijas vai savu sēriju. Nezināmu summu atstāj tukšu; 0 ir zināma vērtība.
-3. **Projekta kartīte → Labot projektu** vai **Arhivēt**. Arhīvs ļauj atjaunot, vai pēc otra apstiprinājuma dzēst. Darbības saglabājas auditā arī pēc dzēšanas. Klasifikatora pārdēvēšana atjauno saistītos projektus.
-4. **Statistika** rāda atlasītos aktīvos projektus un zināmās summas. Multivērtību griezumā viens projekts var parādīties vairākās grupās; kopskaitā tas ir viens. Abām garantijām statusu aprēķina atsevišķi pēc vietējā datuma. Brīdinājums ir no šodienas līdz trīs kalendāra mēnešiem ieskaitot; nezināms datums nav beigusies garantija.
-5. **Eksports**: pielāgo filtrus vai atlasi konkrētus projektus. XLSX satur projekta un statistikas lapas. Summas ir skaitļi, nezināma summa ir tukša. Ievadītais teksts rakstīts kā teksts, nevis Excel formulas. PNG ir 3200 × 1900, bez uzrakstiem un privātiem datiem; tajā ir tikai karte un vispārīgi punkti.
-6. **Lietotāji**: administrators var pievienot darbinieku, atiestatīt testa kodu vai deaktivizēt kontu. **Darbību vēsture** redzama tikai administratoram. Izraksties sānjoslas apakšā un pārbaudi darbinieka skatu. Darbiniekam ir tādas pašas projektu darbības, nevis kontu pārvaldība. **Mans konts** ļauj ģenerēt jaunu testa kodu.
+Lai pirmo izmēģinājumu veiktu ar 12 izdomātiem projektiem, izmanto **atsevišķu, vēl neeksistējošu datu direktoriju**:
 
-### Tikai demo konti
+```sh
+JMP_DATA_DIR=data/demo JMP_DEMO=1 npm run dev -- --host 0.0.0.0
+```
 
-Pirmajā cilnē automātiski tiek atvērta administratora demonstrācija. Izrakstoties pieejama testa ieeja. Sākumkodi: `admin / DEMO-ADMIN`, `darbinieks / DEMO-TEAM`. Pēc koda nomaiņas izmanto jauno kodu, ko parāda vienreiz dialogā. **Neievadi īstas paroles vai persondatus.** Šie kodi ir publiski testa marķieri, nevis droša autentifikācija. Dati, foto un audita imitācija tiek saglabāti tikai lokālajā pārlūka krātuvē (`jmp-preview-v1`); aktīvā loma ir cilnes sesijā (`jmp-session`). Pārlūka izstrādātāja rīkos tos var mainīt. Atsevišķas pārlūka cilnes nav koplietojamas daudzlietotāju DB aizstājējs. Lai atsāktu, notīri šīs lapas abu krātuvju datus.
+Demo administratora parole ir `data/demo/initial-admin.txt`. Demo tiek marķēts saskarnē, un dati neietekmē pamata reģistru. Summas, uzņēmumu nosaukumi un adreses nav uzņēmuma faktiskie dati.
+
+### Būvējums un lokāls pārskats
+
+```sh
+npm run build
+npm start -- --host 127.0.0.1
+```
+
+Arī Vite preview ietver autentificēto API. Iepriekšējais viena HTML faila demonstrācijas režīms vairs nav vajadzīgs un **nav** piemērots šai servera lietotnei.
+
+## Darba plūsmas
+
+- Karte, manuāli novietojams punkts (adrese neatkarīga), pieci plānošanas reģioni; atsevišķa tabula; kombinējami meklēšanas un filtrēšanas lauki.
+- Jauns projekts, labošana, viena kopskata foto augšupielāde, kategorijas un sērijas (vairākas vienam projektam). Vēsturiskos nezināmos laukus atstāj tukšus; 0 EUR ir zināma vērtība.
+- Arhīvs, atjaunošana, dzēšana tikai arhīvā. Dati un foto glabājas privātā SQLite failā, nav publisku attēlu URL. Ierakstus redz tikai autorizēti darbinieki.
+- Atsevišķi garantiju termiņi; vizuāls brīdinājums trīs kalendāra mēnešus pirms beigām; nezināms datums nav beidzies.
+- Statistika un eksports no atlasītajiem aktīvajiem projektiem. XLSX ar datiem un statistiku (tukša nezināma summa, ievades teksts netiek interpretēts kā formula); mārketinga PNG 3200 × 1900 px bez teksta un adresēm.
+- Administrators izveido/deaktivizē/aktivizē darbinieku kontus un atiestata paroles. Ģenerēto paroli rāda vienu reizi; nodod to drošā veidā. Darbinieks maina savu paroli, ievadot pašreizējo. Paroles maiņa/atiestatīšana un deaktivizēšana atsauc atbilstošās servera sesijas. Visiem darbiniekiem ir vienādas projektu tiesības; publiskas reģistrācijas nav.
+- Audits tikai administratoram: servera laiks, lietotājs, darbība, objekts, pirms/pēc vērtības (foto saturu un paroles neieraksta). Auditā paliek arī dzēsta projekta notikums, un lietotnei nav audita dzēšanas API.
+- Mainoties ierakstiem citā sesijā, novecojis saglabāšanas mēģinājums tiek noraidīts ar 409. Atjauno datus ar pogu **Atjaunot datus** un atver ierakstu vēlreiz. Visu darbinieku izmaiņas saglabājas kopīgā datubāzē, nevis pārlūkā.
+
+## Dati, backup un restore
+
+`data/registry.sqlite` satur reģistru, klasifikatorus, foto, individuālos kontus, scrypt paroļu jaucējvērtības, sesiju marķieru jaucējvērtības un audita vēsturi. Datu direktorijs ir ignorēts Git. Vite dev servera piekļuve datu failiem ir bloķēta. Papildus SQLite var izveidot WAL/SHM failus. Nekopē darbībā esošo DB ar failu kopēšanu; izmanto SQLite backup:
+
+```sh
+npm run backup -- /pilns/cels/rezerves-kopija.sqlite
+```
+
+Bez argumenta skripts izveido datētu backup zem `data/backups/`. Ja izmanto citu DB direktoriju, norādi to pašu `JMP_DATA_DIR`. Skripts pārbauda rezerves kopijas integritāti. Uzglabā rezerves kopijas šifrētā, privātā vietā. Lai atjaunotu, apturi serveri, izveido JAUNU privātu datu mapi, nokopē backup kā `registry.sqlite` tajā (neaizvieto darbojošos DB/WAL), palaid ar `JMP_DATA_DIR=/cels/uz/jauno-mapi npm run dev`, pārbaudi kontu, projektus, foto un auditu. Veco DB atstāj līdz veiksmīgai pārbaudei.
+
+## Drošība un izvietošana
+
+Šobrīd paredzēta lokālai lietošanai vai uzticamam testēšanas LAN. HTTP pa LAN nešifrē paroles vai datus pārraidē. **Neatver portu internetam; sensitīvus uzņēmuma datus izmanto tikai ar pareizi konfigurētu HTTPS.** Lokālai lietošanai uz viena datora drošāk `--host 127.0.0.1`. Autentifikācija ir īsta: HttpOnly SameSite=Strict cookie, 12 stundu servera sesijas, scrypt ar nejaušu salt, nejauši sākuma/paroles atiestatīšanas kodi, origin pārbaude rakstošiem API un pielaides kontrole serverī. Aiz HTTPS proxy iestati `JMP_SECURE_COOKIE=1`. Dev/preview serveris nav produkcijas infrastruktūra.
+
+Pirms ražošanas: drošības pārskats, HTTPS reverse proxy un drošu izvietošanas/žurnālu politika, autentifikācijas aizsardzības paplašināšana un atjaunošanas izmēģinājums. Pašreizējā SQLite shēma glabā vienu versētu JSON reģistra dokumentu un atsevišķas lietotāju/audita/sesiju tabulas; der mazai komandai un dažiem desmitiem projektu gadā. Lielākam mērogam pāriet uz normalizētām projektu/kategoriju tabulām un privātu foto objektu krātuvi, nepieciešamības gadījumā PostgreSQL, per-project revīzijām un atsevišķu ražošanas API procesu. Audits nav neaizskarams pret servera administratoru, kuram ir piekļuve DB failam.
 
 ## Karte un licences
 
-Pamatkarte un mārketinga PNG tiek zīmēti lokāli no [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 1:50m valstu kontūrām, upēm un ezeriem (public domain). Šis nav kadastra vai reģionu robežu slānis. Reģionu izvēlas manuāli; nav ģeokodēšanas. Attiecīgie datu faili ir [Natural Earth vektordatu repozitorijā](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson): ne_50m_admin_0_countries, ne_50m_rivers_lake_centerlines, ne_50m_lakes. Saspiestā vietējā izgriezuma ģenerators: `scripts/basemap.py`.
-
-Izvēles ielu slānis izmanto [OpenStreetMap](https://www.openstreetmap.org/copyright) ar redzamu atribūciju un tīkla pieprasījumiem tikai pēc izvēles. To neeksportē un neielādē masveidā. Nedarbojoties ielu slānim, atgriežas vietējā karte. Produkcijā jāizvēlas slodzei piemērots flīžu pakalpojums saskaņā ar [lietošanas politiku](https://operations.osmfoundation.org/policies/tiles/). Karte: Leaflet (BSD-2-Clause); ikonas: Lucide (ISC); pārējās licences skatīt atkarību pakotnēs.
+Pamatkarte un mārketinga PNG: [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 1:50m valstu kontūras, upes un ezeri (public domain); nav kadastra vai reģionu robežu slānis. [Datu avots](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson), ģenerators `scripts/basemap.py`. Izvēles ielu slānis izmanto [OpenStreetMap](https://www.openstreetmap.org/copyright) ar redzamu atribūciju; bezsaistē pamatkarte paliek. OSM flīzes neeksportē. Ielu slānis nosūta tīkla pieprasījumus par aplūkoto kartes apgabalu; nepārsūta projektu datus. Produkcijā izvērtēt [OSM flīžu politiku](https://operations.osmfoundation.org/policies/tiles/). Eksportā tikai Natural Earth ģeometrija un vispārīgi punkti.
 
 ## Testi
 
@@ -43,8 +74,4 @@ npm test
 npm run build
 ```
 
-Ja Chromium jau uzstādīts: `CHROMIUM_PATH=/pilns/cels/uz/chromium npm test`. Testi aptver arī lejupielādētos XLSX/PNG, datu noturību, lomu atšķirības, auditu un šauru ekrānu. Testēšanai netiek izmantoti reāli dati.
-
-## No prototipa uz darba sistēmu
-
-Ieteicamais nākamais solis: Django REST API + PostgreSQL, viena izcelsme ar HTTPS, individuālas drošas servera sesijas un CSRF aizsardzība; servera lomu pārbaudes pilnīgi visām darbībām, tai skaitā privātiem attēliem un eksportiem; paroles droši apstrādā izvēlētais autentifikācijas ietvars. Fiksētu darījumu auditu un objektu izmaiņas rakstīt vienā datubāzes transakcijā, realizēt konkurentu rediģējumu novēršanu. Foto glabāt privāti ārpus pārlūka; pievienot datubāzes un foto rezerves kopijas, restaurācijas pārbaudi un piekļuves atsaukšanu. Šajā repo nav produkcijas servera, autentifikācijas, publiskas reģistrācijas, ģeokodēšanas, publiskas kartes vai e-pasta paziņojumu.
+Pārbaudes izmanto atsevišķu sintētisku datubāzi zem `data/test-*`, nevis darba reģistru. Ja Chromium uzstādīts: `CHROMIUM_PATH=/pilns/cels/uz/chromium npm test`. Testos pārbaudīti reālie API, lomas, projektu dzīves cikls, kopīga DB, revīzijas konflikts, audits, privātie dati, eksports un mobilais skats. Testa mapes pēc pārbaudēm drīkst izdzēst.

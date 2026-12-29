@@ -1,7 +1,7 @@
 {
   "name": "jmp-internal-tool",
   "version": "1.0.0",
-  "description": "JMP laukumu reģistra interaktīvā demonstrācija",
+  "description": "JMP laukumu reģistrs",
   "directories": {
     "test": "tests"
   },
@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test",
-    "portable": "npm run build && node scripts/standalone.mjs"
+    "start": "vite preview",
+    "backup": "node scripts/backup.mjs"
   },
   "keywords": [],
   "author": "",

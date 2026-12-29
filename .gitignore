@@ -5,3 +5,11 @@ test-results/
 *.local
 
 .test-browsers/
+
+data/
+
+*.sqlite
+*.sqlite-*
+initial-admin.txt
+.env
+.env.*

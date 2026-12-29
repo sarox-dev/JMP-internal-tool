@@ -46,7 +46,7 @@ export function EditForm({
 }: {
   old?: Project;
   db: State;
-  onSave: (p: Project) => boolean;
+  onSave: (p: Project) => Promise<boolean>;
   close: () => void;
 }) {
   const [p, set] = useState<Project>(() => (old ? { ...old } : blank())),
@@ -156,7 +156,7 @@ export function EditForm({
       close={close}
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!p.name.trim()) {
             err("Ievadi nosaukumu.");
@@ -167,7 +167,7 @@ export function EditForm({
             return;
           }
           if (
-            !onSave({
+            !(await onSave({
               ...p,
               name: p.name.trim(),
               cats: [
@@ -182,9 +182,11 @@ export function EditForm({
                   ...(other.trim() ? [other.trim()] : []),
                 ]),
               ],
-            })
+            }))
           )
-            err("Saglabāšana neizdevās. Pārlūka krātuve var būt pilna.");
+            err(
+              "Saglabāšana neizdevās. Pārbaudi paziņojumu vai atjauno datus.",
+            );
         }}
       >
         <div className="form-scroll">

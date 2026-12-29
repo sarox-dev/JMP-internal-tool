@@ -29,6 +29,11 @@ test("warranty boundaries and filter precision", () => {
 });
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Lietotājvārds").fill("admin");
+  await page
+    .getByLabel("Parole", { exact: true })
+    .fill(process.env.JMP_TEST_PASSWORD!);
+  await page.getByRole("button", { name: "Ienākt" }).click();
   await expect(
     page.getByRole("heading", { name: "Laukumu reģistrs" }),
   ).toBeVisible();
@@ -67,16 +72,14 @@ test("create, manual point, upload, update, reload, archive, restore, delete, au
   await dlg
     .getByLabel("Pievienot: Iekārtu sērijas", { exact: true })
     .fill("Pielāgota sērija");
-  await dlg
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "demo.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMQUGjAihiGlgQAFccsAYSXxSEAAAAASUVORK5CYII=",
-        "base64",
-      ),
-    });
+  await dlg.locator("input[type=file]").setInputFiles({
+    name: "demo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMQUGjAihiGlgQAFccsAYSXxSEAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
   await expect(dlg.locator(".photo-edit img")).toBeVisible();
   await dlg.getByRole("button", { name: "Saglabāt projektu" }).click();
   await expect(dlg).toContainText("Pielāgota sērija");
@@ -111,7 +114,7 @@ test("create, manual point, upload, update, reload, archive, restore, delete, au
   await page.getByRole("button", { name: "Darbību vēsture" }).click();
   await expect(page.locator("tbody")).toContainText("Projekts dzēsts");
   await expect(page.locator("tbody")).toContainText(
-    "Testa pagalms → Labots pagalms",
+    'name: "Testa pagalms" → "Labots pagalms"',
   );
 });
 test("exports are actual files and selected content, statistics and catalog", async ({
@@ -158,7 +161,7 @@ test("account creation, code regeneration, rights, deactivation", async ({
     page.getByRole("button", { name: "Izrakstīties" }).click();
   const login = async (u: string, c: string) => {
     await page.getByLabel("Lietotājvārds").fill(u);
-    await page.getByLabel("Testa kods").fill(c);
+    await page.getByLabel("Parole", { exact: true }).fill(c);
     await page.getByRole("button", { name: "Ienākt" }).click();
   };
   await logout();
@@ -173,15 +176,14 @@ test("account creation, code regeneration, rights, deactivation", async ({
     page.getByRole("button", { name: "Darbību vēsture" }),
   ).toHaveCount(0);
   await page.locator(".account").click();
-  await page.getByRole("button", { name: "Mainīt testa paroli" }).click();
-  await dlg.getByRole("button", { name: "Ģenerēt jaunu kodu" }).click();
-  const updated = await dlg.locator("code").innerText();
-  expect(updated).not.toBe(code);
-  await dlg.getByRole("button", { name: "Gatavs" }).click();
-  await logout();
+  await page.getByRole("button", { name: "Mainīt paroli" }).click();
+  const updated = "Testa-mainita-parole-2027!";
+  await dlg.getByLabel("Pašreizējā parole").fill(code);
+  await dlg.getByLabel("Jaunā parole (vismaz 12 rakstzīmes)").fill(updated);
+  await dlg.getByRole("button", { name: "Saglabāt paroli" }).click();
   await login("testa", code);
   await expect(page.getByRole("alert")).toBeVisible();
-  await login("admin", "DEMO-ADMIN");
+  await login("admin", process.env.JMP_TEST_PASSWORD!);
   await page.getByRole("button", { name: "Lietotāji", exact: true }).click();
   await page
     .locator("tr")
@@ -189,6 +191,7 @@ test("account creation, code regeneration, rights, deactivation", async ({
     .getByRole("button", { name: "Deaktivizēt" })
     .click();
   await dlg.getByRole("button", { name: "Apstiprināt" }).click();
+  await expect(dlg).toHaveCount(0);
   await logout();
   await login("testa", updated);
   await expect(page.getByRole("alert")).toBeVisible();
@@ -210,4 +213,98 @@ test("mobile layout, navigation and form", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "Jauns projekts" }).click();
   await expect(page.getByLabel("Nosaukums *", { exact: true })).toBeVisible();
+});
+
+test("API denies unauthorized state and files; shared sessions, roles, revision conflicts", async ({
+  browser,
+  page,
+  playwright,
+}) => {
+  const origin = "http://127.0.0.1:4186",
+    headers = { Origin: origin };
+  const anon = await playwright.request.newContext({
+    baseURL: origin,
+    extraHTTPHeaders: headers,
+  });
+  expect((await anon.get("/api/state")).status()).toBe(401);
+  const dir = process.env.JMP_TEST_DATA_DIR!.split("/").at(-1);
+  const leak = await anon.get("/data/" + dir + "/registry.sqlite");
+  expect(leak.status()).not.toBe(200);
+  const adm = page.request;
+  const create = await adm.post("/api/users", {
+    headers,
+    data: { login: "api-employee", name: "API Tester" },
+  });
+  expect(create.ok()).toBeTruthy();
+  const employee = await create.json();
+  const second = await browser.newContext({ baseURL: origin });
+  const req = second.request;
+  expect(
+    (
+      await req.post("/api/login", {
+        headers,
+        data: { login: "api-employee", password: employee.password },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const s = await (await req.get("/api/state")).json();
+  expect(s.state.events).toEqual([]);
+  expect(s.state.users).toHaveLength(1);
+  expect(s.state.users[0]).not.toHaveProperty("password");
+  expect(
+    (
+      await req.post("/api/users", {
+        headers,
+        data: { login: "forbidden", name: "Forbidden" },
+      })
+    ).status(),
+  ).toBe(403);
+  const p = {
+    ...s.state.projects[0],
+    id: "LR-API-test",
+    name: "Koplietots tests",
+    archived: null,
+    photo: "",
+  };
+  const changed = { ...s.state, projects: [...s.state.projects, p] };
+  expect(
+    (await req.put("/api/registry", { headers, data: changed })).ok(),
+  ).toBeTruthy();
+  const a = await (await adm.get("/api/state")).json();
+  expect(a.state.projects.some((x: any) => x.id === p.id)).toBeTruthy();
+  expect(
+    a.state.events.some(
+      (x: any) => x.actor.includes("api-employee") && x.entity.includes(p.id),
+    ),
+  ).toBeTruthy();
+  expect(
+    (await req.put("/api/registry", { headers, data: changed })).status(),
+  ).toBe(409);
+  const clean = {
+    ...a.state,
+    projects: a.state.projects.filter((x: any) => x.id !== p.id),
+  };
+  expect(
+    (await adm.put("/api/registry", { headers, data: clean })).status(),
+  ).toBe(400);
+  expect(
+    (
+      await adm.put("/api/registry", {
+        headers: { Origin: "https://evil.invalid" },
+        data: clean,
+      })
+    ).status(),
+  ).toBe(403);
+  const target = a.state.users.find((u: any) => u.login === "api-employee");
+  expect(
+    (
+      await adm.post("/api/user-action", {
+        headers,
+        data: { id: target.id, action: "toggle" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  expect((await req.get("/api/state")).status()).toBe(401);
+  await second.close();
+  await anon.dispose();
 });

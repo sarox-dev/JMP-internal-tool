@@ -19,8 +19,6 @@ import {
   UserRound,
 } from "lucide-react";
 import {
-  load,
-  STORE_KEY,
   uid,
   dateLV,
   money,
@@ -41,6 +39,7 @@ import { Dialog, EditForm } from "./Form";
 import { Stats, Exports } from "./Stats";
 import { Admin, SignIn, type Save } from "./Admin";
 import "./style.css";
+import { api } from "./api";
 type Page =
   | "map"
   | "table"
@@ -343,7 +342,7 @@ function Catalog({ db, save }: { db: State; save: Save }) {
         >
           <form
             className="modal-body"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const n = val.trim(),
                 { k, v } = editing;
@@ -358,7 +357,7 @@ function Catalog({ db, save }: { db: State; save: Save }) {
                 return;
               }
               if (
-                save(
+                await save(
                   {
                     ...db,
                     [k]: v
@@ -395,10 +394,15 @@ function Catalog({ db, save }: { db: State; save: Save }) {
   );
 }
 function App() {
-  const [db, sd] = useState<State>(load),
-    [session, ss] = useState<string>(
-      () => sessionStorage.getItem("jmp-session") ?? "u1",
-    ),
+  const [db, sd] = useState<State>({
+      version: 1,
+      projects: [],
+      users: [],
+      events: [],
+      cats: [],
+      series: [],
+    }),
+    [session, ss] = useState<string>(""),
     [page, sp] = useState<Page>("map"),
     [f, sf] = useState<Filters>({ ...clearFilters }),
     [menu, sm] = useState(false),
@@ -407,7 +411,10 @@ function App() {
     [form, sform] = useState<Project | "new" | null>(null),
     [confirm, cf] = useState<{ p: Project; op: string } | null>(null),
     [msg, notify] = useState(""),
-    [listCount, slc] = useState(5);
+    [listCount, slc] = useState(5),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [loadError, setLoadError] = useState("");
   const me = db.users.find((u) => u.id === session && u.active),
     ps = selectProjects(db.projects, f, page === "archive"),
     pdetail = db.projects.find((p) => p.id === detail),
@@ -417,40 +424,64 @@ function App() {
     const id = setTimeout(() => notify(""), 4500);
     return () => clearTimeout(id);
   }, [msg]);
-  const enter = (u: User) => {
-    ss(u.id);
-    sessionStorage.setItem("jmp-session", u.id);
+  const accept = (d: { me: User; state: State }) => {
+    sd(d.state);
+    ss(d.me.id);
+  };
+  const refresh = async () => {
+    try {
+      accept(await api("state"));
+      setLoadError("");
+    } catch (e: any) {
+      if (e.status === 401) {
+        ss("");
+      } else setLoadError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+  const enter = (d: { me: User; state: State }) => {
+    accept(d);
     sp("map");
   };
-  const logout = () => {
-    sessionStorage.setItem("jmp-session", "out");
-    ss("out");
-    sm(false);
-  };
-  const save: Save = (next, action, entity, changes) => {
-    if (!me) return false;
-    const s = {
-      ...next,
-      events: [
-        {
-          id: uid(),
-          time: new Date().toISOString(),
-          actor: me.name,
-          action,
-          entity,
-          changes,
-        },
-        ...next.events,
-      ],
-    };
+  const logout = async () => {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(s));
-      sd(s);
+      await api("logout", "POST");
+    } catch (e: any) {
+      if (e.status !== 401) {
+        notify(e.message);
+        return;
+      }
+    }
+    ss("");
+    sm(false);
+    sform(null);
+    det("");
+    cf(null);
+  };
+  const save: Save = async (next, action) => {
+    if (!me || busy) return false;
+    setBusy(true);
+    try {
+      accept(
+        await api("registry", "PUT", {
+          revision: db.revision,
+          projects: next.projects,
+          cats: next.cats,
+          series: next.series,
+        }),
+      );
       notify(action);
       return true;
-    } catch {
-      notify("Neizdevās saglabāt: pārlūka krātuve nav pieejama vai ir pilna.");
+    } catch (e: any) {
+      notify(e.message);
+      if (e.status === 401) ss("");
       return false;
+    } finally {
+      setBusy(false);
     }
   };
   const switchPage = (x: Page) => {
@@ -473,8 +504,18 @@ function App() {
       </button>
     );
   };
-  if (!me) return <SignIn db={db} enter={enter} />;
-  const saveProject = (p: Project) => {
+  if (loading) return <main className="login">Ielādē reģistru…</main>;
+  if (loadError)
+    return (
+      <main className="login">
+        <p role="alert">{loadError}</p>
+        <button className="primary" onClick={() => void refresh()}>
+          Mēģināt vēlreiz
+        </button>
+      </main>
+    );
+  if (!me) return <SignIn enter={enter} />;
+  const saveProject = async (p: Project) => {
     const old = db.projects.find((a) => a.id === p.id);
     if (!old) p = { ...p, id: "LR-" + uid().slice(0, 8).toUpperCase() };
     const changes = old
@@ -496,7 +537,7 @@ function App() {
           .join("; ")
       : "Pievienots jauns projekts";
     if (
-      !save(
+      !(await save(
         {
           ...db,
           projects: old
@@ -508,7 +549,7 @@ function App() {
         old ? "Projekts labots" : "Projekts izveidots",
         p.id + " " + p.name,
         changes || "Dati nav mainīti",
-      )
+      ))
     )
       return false;
     sform(null);
@@ -520,7 +561,7 @@ function App() {
     det("");
     cf({ p, op });
   };
-  const doAction = () => {
+  const doAction = async () => {
     if (!confirm) return;
     const { p, op } = confirm;
     if (op === "delete" && !p.archived) return;
@@ -536,7 +577,7 @@ function App() {
               : x,
           );
     if (
-      save(
+      await save(
         { ...db, projects: next },
         op === "delete"
           ? "Projekts dzēsts"
@@ -686,8 +727,15 @@ function App() {
             Darba vieta <ChevronRight size={13} /> <b>{names[page]}</b>
           </span>
           <span className="test-label">
+            <button
+              className="link"
+              onClick={() => void refresh()}
+              disabled={busy}
+            >
+              Atjaunot datus
+            </button>
             <i />
-            Testa vide
+            {db.demo ? "Testa dati" : "Lokāls reģistrs"}
           </span>
         </div>
         <div className="pagehead">
@@ -784,10 +832,21 @@ function App() {
         {page === "exports" && <Exports ps={ps} />}
         {page === "catalog" && <Catalog db={db} save={save} />}
         {(page === "users" || page === "audit" || page === "account") && (
-          <Admin key={page} db={db} me={me} save={save} page={page} />
+          <Admin
+            key={page}
+            db={db}
+            me={me}
+            accept={accept}
+            logout={() => {
+              ss("");
+              sp("map");
+            }}
+            page={page}
+          />
         )}
         <footer>
-          Demonstrācijas dati. Izmaiņas saglabājas tikai šajā pārlūkā.
+          {db.demo ? "Sintētiski testa dati. " : ""}Izmaiņas saglabājas servera
+          datubāzē.
         </footer>
       </main>
       {form && (

@@ -22,7 +22,6 @@ export type User = {
   login: string;
   role: Role;
   active: boolean;
-  demoCode: string;
 };
 export type EventItem = {
   id: string;
@@ -34,6 +33,8 @@ export type EventItem = {
 };
 export type State = {
   version: 1;
+  revision?: number;
+  demo?: boolean;
   projects: Project[];
   cats: string[];
   series: string[];
@@ -47,7 +48,10 @@ export const regions = [
   "Zemgales",
   "Latgales",
 ];
-export const uid = () => crypto.randomUUID();
+export const uid = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 export const dateLV = (x: string) =>
   x
     ? new Date(x.length === 10 ? x + "T12:00:00" : x).toLocaleDateString(
@@ -232,7 +236,6 @@ export function initial(): State {
         login: "admin",
         role: "admin",
         active: true,
-        demoCode: "DEMO-ADMIN",
       },
       {
         id: "u2",
@@ -240,7 +243,6 @@ export function initial(): State {
         login: "darbinieks",
         role: "employee",
         active: true,
-        demoCode: "DEMO-TEAM",
       },
     ],
     events: [
@@ -254,17 +256,6 @@ export function initial(): State {
       },
     ],
   };
-}
-export const demoCode = () =>
-  "DEMO-" + crypto.randomUUID().slice(0, 8).toUpperCase();
-export const STORE_KEY = "jmp-preview-v1";
-export function load(): State {
-  try {
-    const x = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
-    if (x?.version === 1 && Array.isArray(x.projects) && Array.isArray(x.users))
-      return x;
-  } catch {}
-  return initial();
 }
 export const aggregate = (ps: Project[], values: (p: Project) => string[]) => {
   const out: Record<string, { count: number; sum: number; known: number }> = {};
