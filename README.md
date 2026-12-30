@@ -2,6 +2,22 @@
 
 Latviska iekšējā lietotne pabeigto laukumu reģistram. React + TypeScript frontend, Node.js 24 + SQLite backend. Viens process, viena izcelsme, viena datubāze. Nav nepieciešams instalēt atsevišķu DB vai palaist otru termināli.
 
+## Windows: palaist un atjaunināt ar dubultklikšķi
+
+Vienreiz uzstādi **Node.js 24 LTS** ([nodejs.org](https://nodejs.org/)) un **Git for Windows** ([git-scm.com](https://git-scm.com/)). Git jābūt pieejamam PATH. Izveido Git klonu no piešķirtā JMP repozitorija (GitHub Desktop vai `git clone`), izvēlies `main` zaru un turpmāk lieto vienu un to pašu mapi. ZIP kopiju var palaist, bet bez Git to nevar atjaunināt.
+
+1. Failu pārlūkā divreiz nospied **Palaist-JMP.cmd**. Pirmajā reizē instalē atkarības, sagatavo būvējumu un automātiski atver http://127.0.0.1:4173/ noklusējuma pārlūkā. Serveris darbojas tikai šajā datorā. Termināli atstāj atvērtu, kamēr strādā ar reģistru.
+2. Lai apturētu, terminālī spied **Ctrl+C**; ja CMD vaicā, apstiprini ar Y. Pārlūka aizvēršana serveri pati neaptur.
+3. Lai saņemtu jaunāko versiju, apturi JMP (arī citus manuāli palaistus JMP procesus), divreiz nospied **Atjauninat-JMP.cmd**, sagaidi paziņojumu par veiksmīgu atjaunināšanu un pēc tam atkal atver **Palaist-JMP.cmd**. Ja GitHub pieprasa autorizāciju privātajā repo, izmanto piešķirto piekļuvi.
+
+Atjauninātājs pārbauda tīru Git darba mapi un `main`, paņem tikai `origin/main`, neveic piespiedu pārrakstīšanu, neveic demo inicializāciju un neizdzēš datu mapi. Pirms koda aizstāšanas saglabā datētu rezerves kopiju mapē `.jmp-local/backups/` ar pārbaudītu SQLite kopiju (arī WAL ierakstus), datu failiem un lokālajām konfigurācijām (piem., `.env`). Esošie rezerves failu katalogi paliek savās vietās un atkārtoti netiek kopēti. Ja jaunais kods mainītu privātu datu ceļu, Git ir lokālas izmaiņas vai atjaunināšana neizdodas, process apstājas. Ja instalācija/būvējums neizdodas pēc koda atjaunināšanas, dati paliek neskarti; novērs kļūdu un palaid atjauninātāju vēlreiz. Rezerves kopiju mapes glabā tikai privāti, ar Windows lietotāja piekļuves tiesībām.
+
+Pēc sākotnējā instalējuma nav jāizmanto terminālis ikdienas palaišanai. Ja lietots cits `JMP_DATA_DIR` vai `JMP_ADDRESS_INDEX`, saglabā tos pašus vides iestatījumus abiem skriptiem. Standarta dubultklikšķa palaišana nekad neizveido demo datus, pat ja mantots `JMP_DEMO`; jaunas DB sākuma parole tiek ģenerēta automātiski. Esošā datubāze un esošā admin parole paliek spēkā.
+
+### Administratora paroles maiņa
+
+Atver **Lietotāji → Mainīt savu paroli** savā konta rindā (vai **Mans konts → Mainīt paroli**). Ievadi pašreizējo paroli, jauno paroli divreiz (12–256 rakstzīmes) un saglabā. Pieslēdzies ar jauno paroli; visas šī konta iepriekšējās sesijas ir atsauktas. Sākuma paroles failu `data/initial-admin.txt` pēc pirmās veiksmīgās maiņas izdzēs. Darbiniekiem pašiem ir tā pati iespēja sadaļā Mans konts.
+
 ## Palaist lokāli
 
 Nepieciešams **Node.js 24 LTS** un npm (SQLite ir Node iebūvēts).
@@ -87,5 +103,7 @@ npx playwright install chromium
 npm test
 npm run build
 ```
+
+Ar `npm run test:local` pārbauda Git atjaunināšanu izolētās testa mapēs ar atšķirīgām versijām, SQLite WAL, foto failiem un privāto konfigurāciju. Windows CMD dubultklikšķis jāpārbauda uz faktiskā Windows datora; kopīgais Node skripts darbojas arī Linux ar `node scripts/local-app.mjs start|update`.
 
 Pārbaudes izmanto atsevišķu sintētisku datubāzi zem `data/test-*`, nevis darba reģistru. Ja Chromium uzstādīts: `CHROMIUM_PATH=/pilns/cels/uz/chromium npm test`. Testos pārbaudīti reālie API, lomas, lietotājvārdu un paroļu maiņa, projektu dzīves cikls, kopīga DB, revīzijas konflikts, audits un CSV, privātie dati, Latvijas robeža, adreses meklējums, WebGL kamera, PNG pikseļi, paneļa sakļaušana un mobilais skats. Adrešu testi izmanto izolētu vietējo indeksu. Testa mapes pēc pārbaudēm drīkst izdzēst.

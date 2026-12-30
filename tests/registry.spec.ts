@@ -207,6 +207,7 @@ test("account creation, code regeneration, rights, deactivation", async ({
   const updated = "Testa-mainita-parole-2027!";
   await dlg.getByLabel("Pašreizējā parole").fill(code);
   await dlg.getByLabel("Jaunā parole (vismaz 12 rakstzīmes)").fill(updated);
+  await dlg.getByLabel("Atkārto jauno paroli").fill(updated);
   await dlg.getByRole("button", { name: "Saglabāt paroli" }).click();
   await login("testa", code);
   await expect(page.getByRole("alert")).toBeVisible();

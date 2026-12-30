@@ -15,6 +15,7 @@ export default defineConfig({
         "*.{crt,pem}",
         "**/.git/**",
         "**/data/**",
+        "**/.jmp-local/**",
         "**/*.sqlite*",
         "**/initial-admin.txt",
         privateDir + "/**",

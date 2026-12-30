@@ -12,7 +12,8 @@
     "test": "playwright test",
     "start": "vite preview",
     "backup": "node scripts/backup.mjs",
-    "addresses:import": "node scripts/import-addresses.mjs"
+    "addresses:import": "node scripts/import-addresses.mjs",
+    "test:local": "node --test scripts/local-app.test.mjs"
   },
   "keywords": [],
   "author": "",

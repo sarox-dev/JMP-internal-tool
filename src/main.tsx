@@ -722,9 +722,10 @@ function App() {
           {nav("catalog")}
           {isAdmin && nav("users")}
           {isAdmin && nav("audit")}
+          {nav("account")}
         </div>
         <div className="side-bottom">
-          <button className="account" onClick={() => switchPage("account")}>
+          <button className="account" aria-label="Atvērt mana konta iestatījumus" title="Mans konts" onClick={() => switchPage("account")}>
             <span className="avatar">{isAdmin ? "DA" : "DD"}</span>
             <span className="account-name">
               {me.name}

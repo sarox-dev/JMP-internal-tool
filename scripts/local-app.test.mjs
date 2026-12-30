@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, readdirSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+
+const updater = fileURLToPath(new URL("local-app.mjs", import.meta.url));
+test("Git fast-forward updater preserves SQLite WAL records, configuration and uploads", async () => {
+  const temp = mkdtempSync(join(tmpdir(), "jmp update test "));
+  const author = join(temp, "author"), client = join(temp, "client");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "JMP Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "JMP Test", GIT_COMMITTER_EMAIL: "test@example.invalid", npm_config_cache: join(temp, "npm-cache") };
+  delete env.JMP_DATA_DIR; delete env.JMP_ADDRESS_INDEX;
+  function run(cwd, exe, args, success = true) {
+    const r = spawnSync(exe, args, { cwd, env, encoding: "utf8", windowsHide: true });
+    if (success) assert.equal(r.status, 0, r.stdout + "\n" + r.stderr);
+    else assert.notEqual(r.status, 0, r.stdout + "\n" + r.stderr);
+    return r;
+  }
+  const git = (cwd, ...args) => run(cwd, "git", args).stdout.trim();
+  let db;
+  try {
+    mkdirSync(join(author, "scripts"), { recursive: true });
+    git(author, "init", "-b", "main");
+    copyFileSync(updater, join(author, "scripts/local-app.mjs"));
+    writeFileSync(join(author, ".gitignore"), "data/\n.jmp-local/\n.env\nnode_modules/\n");
+    writeFileSync(join(author, "package.json"), JSON.stringify({ name: "test", version: "1.0.0", scripts: { build: "node -e \"console.log('BUILD_OK')\"" } }));
+    writeFileSync(join(author, "package-lock.json"), JSON.stringify({ name: "test", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "test", version: "1.0.0" } } }));
+    writeFileSync(join(author, "marker.txt"), "v1");
+    git(author, "add", "."); git(author, "commit", "-m", "v1");
+    git(temp, "clone", author, client);
+    mkdirSync(join(client, "data", "uploads"), { recursive: true });
+    mkdirSync(join(client, "data", "backups"), { recursive: true });
+    writeFileSync(join(client, "data", "uploads", "photo.jpg"), "photo");
+    writeFileSync(join(client, "data", "backups", "prior.txt"), "old backup");
+    writeFileSync(join(client, ".env"), "SECRET=private-example");
+    db = new DatabaseSync(join(client, "data", "registry.sqlite"));
+    db.exec("PRAGMA journal_mode=WAL; CREATE TABLE projects(id INTEGER PRIMARY KEY, title TEXT); INSERT INTO projects(title) VALUES('preserve me');");
+    assert.ok(existsSync(join(client, "data", "registry.sqlite-wal")));
+    writeFileSync(join(author, "marker.txt"), "v2");
+    git(author, "commit", "-am", "v2");
+    const result = run(client, process.execPath, ["scripts/local-app.mjs", "update"]);
+    assert.match(result.stdout, /BUILD_OK/);
+    assert.equal(readFileSync(join(client, "marker.txt"), "utf8"), "v2");
+    assert.equal(git(client, "rev-parse", "HEAD"), git(author, "rev-parse", "HEAD"));
+    assert.equal(db.prepare("SELECT title FROM projects").get().title, "preserve me");
+    assert.equal(readFileSync(join(client, ".env"), "utf8"), "SECRET=private-example");
+    const backups = join(client, ".jmp-local", "backups");
+    const snapshot = join(backups, readdirSync(backups)[0]);
+    const verified = new DatabaseSync(join(snapshot, "data", "registry.sqlite"), { readOnly: true });
+    assert.equal(verified.prepare("SELECT title FROM projects").get().title, "preserve me");
+    assert.equal(verified.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    verified.close();
+    assert.equal(readFileSync(join(snapshot, "config", ".env"), "utf8"), "SECRET=private-example");
+    assert.equal(readFileSync(join(snapshot, "data", "uploads", "photo.jpg"), "utf8"), "photo");
+    assert.equal(readFileSync(join(client, "data", "backups", "prior.txt"), "utf8"), "old backup");
+    assert.ok(!existsSync(join(snapshot, "data", "backups")));
+    assert.ok(existsSync(join(snapshot, "backup-info.json")));
+    assert.ok(!existsSync(join(client, ".jmp-local", "app.lock")));
+    writeFileSync(join(client, "marker.txt"), "LOCAL");
+    const dirty = run(client, process.execPath, ["scripts/local-app.mjs", "update"], false);
+    assert.match(dirty.stderr, /lokālas izmaiņas/);
+    assert.equal(readFileSync(join(client, "marker.txt"), "utf8"), "LOCAL");
+    git(client, "checkout", "--", "marker.txt");
+    mkdirSync(join(author, "data"));
+    writeFileSync(join(author, "data", "registry.sqlite"), "DO NOT REPLACE");
+    git(author, "add", "-f", "data/registry.sqlite"); git(author, "commit", "-m", "unsafe");
+    const blocked = run(client, process.execPath, ["scripts/local-app.mjs", "update"], false);
+    assert.match(blocked.stderr, /privātu datu/);
+    assert.equal(db.prepare("SELECT title FROM projects").get().title, "preserve me");
+  } finally { db?.close(); rmSync(temp, { recursive: true, force: true }); }
+});

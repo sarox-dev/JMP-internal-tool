@@ -164,3 +164,64 @@ test("account reauthentication, rename/reset, revocation and filtered CSV audit"
     await Promise.all([admin.dispose(), emp.dispose(), other.dispose()]);
   }
 });
+
+test("administrator can change own password from users table with confirmation", async ({
+  page, playwright,
+}) => {
+  const origin = "http://127.0.0.1:4186";
+  const pass = process.env.JMP_TEST_PASSWORD!;
+  const replacement = pass + "-new";
+  const other = await playwright.request.newContext({
+    baseURL: origin, extraHTTPHeaders: { Origin: origin },
+  });
+  const recovery = await playwright.request.newContext({
+    baseURL: origin, extraHTTPHeaders: { Origin: origin },
+  });
+  const login = async (password: string) => {
+    await page.getByLabel("Lietotājvārds").fill("admin");
+    await page.getByLabel("Parole", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Ienākt" }).click();
+  };
+  let changed = false;
+  try {
+    expect((await other.post("/api/login", { data: { login: "admin", password: pass } })).status()).toBe(200);
+    await page.goto("/");
+    await login(pass);
+    await page.getByRole("button", { name: "Lietotāji", exact: true }).click();
+    await page.getByRole("button", { name: "Mainīt savu paroli" }).click();
+    const modal = page.getByRole("dialog");
+    await modal.getByLabel("Pašreizējā parole").fill(pass);
+    await modal.getByLabel("Jaunā parole (vismaz 12 rakstzīmes)").fill(replacement);
+    await modal.getByLabel("Atkārto jauno paroli").fill(replacement + "-typo");
+    await modal.getByRole("button", { name: "Saglabāt paroli" }).click();
+    await expect(modal.getByRole("alert")).toHaveText("Jaunās paroles nesakrīt.");
+    expect((await other.get("/api/state")).status()).toBe(200);
+    await modal.getByLabel("Pašreizējā parole").fill("nepareiza");
+    await modal.getByLabel("Atkārto jauno paroli").fill(replacement);
+    await modal.getByRole("button", { name: "Saglabāt paroli" }).click();
+    await expect(modal.getByRole("alert")).toBeVisible();
+    await modal.getByLabel("Pašreizējā parole").fill(pass);
+    await modal.getByLabel("Jaunā parole (vismaz 12 rakstzīmes)").fill(replacement);
+    await modal.getByLabel("Atkārto jauno paroli").fill(replacement);
+    const response = page.waitForResponse(r => r.url().endsWith("/api/account") && r.request().method() === "POST");
+    await modal.getByRole("button", { name: "Saglabāt paroli" }).click();
+    expect((await response).status()).toBe(200);
+    changed = true;
+    await expect(page.getByRole("heading", { name: "Darbinieku ieeja" })).toBeVisible();
+    expect((await other.get("/api/state")).status()).toBe(401);
+    await login(pass);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await login(replacement);
+    await page.getByRole("button", { name: "Mans konts", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Mainīt paroli", exact: true })).toBeVisible();
+    const csv = await page.request.get("/api/audit.csv");
+    expect(await csv.text()).toContain("Parole mainīta");
+    expect(await csv.text()).not.toContain(replacement);
+  } finally {
+    if (changed) {
+      expect((await recovery.post("/api/login", { data: { login: "admin", password: replacement } })).status()).toBe(200);
+      expect((await recovery.post("/api/account", { data: { current: replacement, password: pass } })).status()).toBe(200);
+    }
+    await Promise.all([other.dispose(), recovery.dispose()]);
+  }
+});

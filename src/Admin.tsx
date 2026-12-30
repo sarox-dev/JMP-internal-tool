@@ -84,6 +84,7 @@ export function Admin({
     [login, sl] = useState(""),
     [current, sc] = useState(""),
     [password, sp] = useState(""),
+    [confirmation, setConfirmation] = useState(""),
     [temp, st] = useState(""),
     [error, se] = useState(""),
     [query, sq] = useState(""),
@@ -95,6 +96,7 @@ export function Admin({
     sl("");
     sc("");
     sp("");
+    setConfirmation("");
     st("");
     se("");
   };
@@ -185,6 +187,10 @@ export function Admin({
   const target = db.users.find((u) => u.id === modal?.id);
   async function submit() {
     if (!modal || busy) return;
+    if (modal.action === "own" && password !== confirmation) {
+      se("Jaunās paroles nesakrīt.");
+      return;
+    }
     sb(true);
     se("");
     try {
@@ -216,6 +222,7 @@ export function Admin({
     } finally {
       sb(false);
       sp("");
+      setConfirmation("");
       sc("");
     }
   }
@@ -277,7 +284,11 @@ export function Admin({
                   </td>
                   <td>{u.active ? "Aktīvs" : "Deaktivizēts"}</td>
                   <td>
-                    {u.id !== me.id && (
+                    {u.id === me.id ? (
+                      <button className="link" onClick={() => open("own")}>
+                        Mainīt savu paroli
+                      </button>
+                    ) : (
                       <>
                         <button
                           className="link"
@@ -329,6 +340,7 @@ export function Admin({
             st("");
             sc("");
             sp("");
+            setConfirmation("");
           }}
         >
           {temp ? (
@@ -403,6 +415,19 @@ export function Admin({
                       onChange={(e) => sp(e.target.value)}
                     />
                   </label>
+                  <label>
+                    Atkārto jauno paroli
+                    <input
+                      required
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      maxLength={256}
+                      value={confirmation}
+                      onChange={(e) => setConfirmation(e.target.value)}
+                    />
+                  </label>
+                  <p>Pēc saglabāšanas jāienāk ar jauno paroli. Visas šī konta sesijas tiks atsauktas.</p>
                 </>
               ) : modal.action === "own-login" || modal.action === "rename" ? (
                 <>

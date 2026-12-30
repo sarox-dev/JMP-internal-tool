@@ -13,3 +13,6 @@ data/
 initial-admin.txt
 .env
 .env.*
+
+# Local launcher lock, dependency fingerprint and private update backups
+.jmp-local/

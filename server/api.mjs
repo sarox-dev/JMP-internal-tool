@@ -8,7 +8,7 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync, writeFileSync, chmodSync, existsSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { resolve, join, relative, isAbsolute, sep } from "node:path";
 const now = () => new Date().toISOString(),
   hash = (t) => createHash("sha256").update(t).digest("hex");
 const err = (code, message) => {
@@ -147,11 +147,12 @@ function sanitizeProject(p, cats, series) {
 }
 export function createApi(seed) {
   const dir = resolve(process.env.JMP_DATA_DIR || "data");
+  const inside = (parent) => {
+    const rel = relative(resolve(parent), dir);
+    return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep));
+  };
   ensure(
-    !dir.startsWith(resolve("public") + "/") &&
-      dir !== resolve("public") &&
-      !dir.startsWith(resolve("dist") + "/") &&
-      dir !== resolve("dist"),
+    !inside("public") && !inside("dist"),
     "Datu direktorijs nedrīkst būt public vai dist.",
   );
   mkdirSync(dir, { recursive: true, mode: 0o700 });
