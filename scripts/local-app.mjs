@@ -1,4 +1,4 @@
-// Local single-computer launcher and non-destructive git updater (Node 24).
+// Local single-computer launcher and non-destructive git updater (Node 24/26).
 // Uses only Node's standard library, so it works before npm ci.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -241,7 +241,7 @@ async function start() {
 
 try {
   if (!["start", "update"].includes(mode)) fail("Lietošana: node scripts/local-app.mjs start|update");
-  if (Number(process.versions.node.split(".")[0]) !== 24) fail("Nepieciešams Node.js 24 LTS: https://nodejs.org/");
+  if (![24, 26].includes(Number(process.versions.node.split(".")[0]))) fail("Nepieciešams Node.js 24 vai 26: https://nodejs.org/");
   validatePaths();
   acquire();
   if (mode === "start") await start();

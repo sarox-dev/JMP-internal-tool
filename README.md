@@ -1,10 +1,10 @@
 # JMP / Laukumu reģistrs
 
-Latviska iekšējā lietotne pabeigto laukumu reģistram. React + TypeScript frontend, Node.js 24 + SQLite backend. Viens process, viena izcelsme, viena datubāze. Nav nepieciešams instalēt atsevišķu DB vai palaist otru termināli.
+Latviska iekšējā lietotne pabeigto laukumu reģistram. React + TypeScript frontend, Node.js 24/26 + SQLite backend. Viens process, viena izcelsme, viena datubāze. Nav nepieciešams instalēt atsevišķu DB vai palaist otru termināli.
 
 ## Windows: palaist un atjaunināt ar dubultklikšķi
 
-Vienreiz uzstādi **Node.js 24 LTS** ([nodejs.org](https://nodejs.org/)) un **Git for Windows** ([git-scm.com](https://git-scm.com/)). Git jābūt pieejamam PATH. Izveido Git klonu no piešķirtā JMP repozitorija (GitHub Desktop vai `git clone`), izvēlies `main` zaru un turpmāk lieto vienu un to pašu mapi. ZIP kopiju var palaist, bet bez Git to nevar atjaunināt.
+Vienreiz uzstādi **Node.js 24 vai 26** ([nodejs.org](https://nodejs.org/)) un **Git for Windows** ([git-scm.com](https://git-scm.com/)). Git jābūt pieejamam PATH. Izveido Git klonu no piešķirtā JMP repozitorija (GitHub Desktop vai `git clone`), izvēlies `main` zaru un turpmāk lieto vienu un to pašu mapi. ZIP kopiju var palaist, bet bez Git to nevar atjaunināt.
 
 1. Failu pārlūkā divreiz nospied **Palaist-JMP.cmd**. Pirmajā reizē instalē atkarības, sagatavo būvējumu un automātiski atver http://127.0.0.1:4173/ noklusējuma pārlūkā. Serveris darbojas tikai šajā datorā. Termināli atstāj atvērtu, kamēr strādā ar reģistru.
 2. Lai apturētu, terminālī spied **Ctrl+C**; ja CMD vaicā, apstiprini ar Y. Pārlūka aizvēršana serveri pati neaptur.
@@ -20,7 +20,7 @@ Atver **Lietotāji → Mainīt savu paroli** savā konta rindā (vai **Mans kont
 
 ## Palaist lokāli
 
-Nepieciešams **Node.js 24 LTS** un npm (SQLite ir Node iebūvēts).
+Nepieciešams **Node.js 24 vai 26** un npm (SQLite ir Node iebūvēts).
 
 ```sh
 npm ci
